@@ -1,0 +1,37 @@
+[package]
+name = "runeshot"
+version = "0.1.0"
+license = "MIT"
+description = "Capture and annotate screenshots on macOS with Rune"
+edition = "2024"
+rust-version = "1.99.1"
+publish = false
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+moxcms = "0.8"
+tiny-skia = "0.11"
+tempfile = "3"
+rune = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237", features = ["native-file-dialog"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSUserDefaults", "NSURL"] }
+
+# Cargo only applies patches from the root workspace.
+[patch.crates-io]
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
+
+[lib]
+name = "runeshot_macos"
+path = "macos/lib.rs"
+
+[build-dependencies]
+cc = "1"

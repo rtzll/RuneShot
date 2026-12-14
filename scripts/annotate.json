@@ -1,0 +1,9 @@
+[
+  {"t":0.1, "type":"click", "key":"try"},
+  {"t":0.2, "type":"click", "key":"White"},
+  {"t":0.3, "type":"click", "key":"Oval"},
+  {"t":0.4, "type":"drag", "x":285, "y":184, "dx":120, "dy":75, "dur":0.16},
+  {"t":0.6, "type":"click", "key":"Arrow"},
+  {"t":0.7, "type":"drag", "x":186, "y":315, "dx":103, "dy":-65, "dur":0.16},
+  {"t":0.9, "type":"move", "x":76, "y":374}
+]

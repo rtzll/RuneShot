@@ -1,0 +1,12 @@
+/target/
+/.ephyra/
+*.profraw
+*.profdata
+.DS_Store
+.env
+.env.*
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
