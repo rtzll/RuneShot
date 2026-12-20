@@ -161,7 +161,7 @@ uint32_t rs_line(const char *text, uint32_t height, uint32_t rgb, bool marker, b
         CGFloat size = height * (marker ? (string.length > 2 ? .34 : .52) : .65);
         NSFont *font = [NSFont systemFontOfSize:size weight:marker ? NSFontWeightBold : NSFontWeightSemibold];
         CGFloat r = (rgb >> 16 & 255)/255., g = (rgb >> 8 & 255)/255., b = (rgb & 255)/255.;
-        CGFloat ink = (.2126*r + .7152*g + .0722*b > .62) ? .06 : 1.;
+        CGFloat ink = (.2126*r + .7152*g + .0722*b > .40) ? .06 : 1.;
         NSColor *color = marker ? [NSColor colorWithWhite:ink alpha:1] : [NSColor colorWithSRGBRed:r green:g blue:b alpha:1];
         NSAttributedString *attr = [[NSAttributedString alloc] initWithString:string attributes:@{NSFontAttributeName:font, NSForegroundColorAttributeName:color}];
         CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)attr);
@@ -175,7 +175,7 @@ uint32_t rs_line(const char *text, uint32_t height, uint32_t rgb, bool marker, b
             if (!ctx) { CFRelease(line); return 0; }
             if (marker || backing) {
                 if (marker) CGContextSetRGBFillColor(ctx,r,g,b,1);
-                else CGContextSetRGBFillColor(ctx,1-ink,1-ink,1-ink,.94);
+                else CGContextSetRGBFillColor(ctx,ink,ink,ink,.96);
                 CGFloat radius = marker ? height*.5 : height*.18;
                 CGPathRef path = CGPathCreateWithRoundedRect(CGRectMake(0,0,width,height), radius,radius,NULL);
                 CGContextAddPath(ctx,path);

@@ -174,6 +174,13 @@ impl State {
 mod tests {
     use super::*;
     #[test]
+    fn white_text_has_a_dark_backing() {
+        let label = Label::new("Label".into(), 40, 0xffffff, false, true).unwrap();
+        let pixels = label.layer.pixels();
+        assert!(pixels.iter().any(|p| p.alpha() > 230 && p.red() < 30));
+        assert!(pixels.iter().any(|p| p.alpha() > 230 && p.red() > 230));
+    }
+    #[test]
     fn retyping_a_label_is_one_undoable_change() {
         let mut s = State::new();
         s.insert(s.sample.clone());
