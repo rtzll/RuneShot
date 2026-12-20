@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod area;
+mod brushes;
 mod capture;
 mod combine;
 mod desktop;
@@ -94,6 +95,7 @@ struct State {
     busy: Option<Job>,
     confirmation: Option<(Job, Instant)>,
     status: String,
+    brushes: brushes::Brushes,
     tool: Tool,
     color: usize,
     weight: usize,
@@ -133,6 +135,7 @@ impl State {
             busy: None,
             confirmation: None,
             status: String::new(),
+            brushes: Default::default(),
             tool: Tool::Arrow,
             color: 0,
             weight: 1,
@@ -215,7 +218,7 @@ impl State {
     fn select_tool(&mut self, tool: Tool) {
         self.clear_selection();
         self.status.clear();
-        self.tool = tool;
+        self.use_brush(tool);
     }
 
     fn drag(&mut self, d: &mut Drag, tx: &mut Tx) {
@@ -992,6 +995,7 @@ fn main() {
     let handle = app.handle();
     app.handle().update(move |s, _| {
         if !rune::is_headless() {
+            s.load_brushes();
             s.install_shortcuts(&handle);
         }
         s.app = Some(handle);

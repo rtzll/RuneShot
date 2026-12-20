@@ -441,7 +441,7 @@ fn tools(s: &State, available: f32) -> El {
                 )
                 .opacity(if s.tool.uses_color() { 1. } else { 0.32 })
                 .disabled(!s.tool.uses_color())
-                .on_press(move |s: &mut State| s.color = i)
+                .on_press(move |s: &mut State| s.set_brush(i, s.weight))
                 .child(el().size(14., 14.).radius(9.).fill(color(rgb))),
         );
     }
@@ -454,7 +454,7 @@ fn tools(s: &State, available: f32) -> El {
                 .help(name)
                 .opacity(if s.tool.uses_width() { 1. } else { 0.32 })
                 .disabled(!s.tool.uses_width())
-                .on_press(move |s: &mut State| s.weight = i)
+                .on_press(move |s: &mut State| s.set_brush(s.color, i))
                 .fill(if i == s.weight {
                     color(0x38383f)
                 } else {
