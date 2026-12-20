@@ -2,10 +2,11 @@
 //! expiration. Never archive clipboard imports, samples, or undo data.
 use crate::{CardState, Document, Entry, HISTORY, State};
 use std::{
+    collections::BTreeMap,
     fs, io,
     os::unix::fs::DirBuilderExt,
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{Arc, Mutex, mpsc},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 fn now() -> u128 {
@@ -53,12 +54,12 @@ fn prune(dir: &Path, days: u8, at: u128) -> io::Result<Vec<(u128, PathBuf)>> {
     }
     Ok(list)
 }
-enum Work {
-    Write(u128, Document),
-    Clear,
-}
+// Keep at most one queued version per capture, even during a long key repeat.
+// Never hold the lock while rendering, encoding or writing to disk.
+type Pending = Arc<Mutex<BTreeMap<u128, Document>>>;
 pub struct Archive {
-    sender: Option<mpsc::Sender<Work>>,
+    pending: Pending,
+    sender: Option<mpsc::SyncSender<()>>,
     worker: Option<std::thread::JoinHandle<()>>,
 }
 impl Drop for Archive {
@@ -77,14 +78,23 @@ impl Archive {
     }
     pub fn update(&self, key: u128, doc: &Document) {
         if let Some(tx) = &self.sender {
-            let _ = tx.send(Work::Write(key, doc.clone()));
+            let snapshot = doc.snapshot();
+            let mut queue = self.pending.lock().expect("history queue");
+            queue.insert(key, snapshot);
+            if queue.len() > HISTORY {
+                queue.pop_first();
+            }
+            drop(queue);
+            // A full channel already has a wakeup for this batch.
+            let _ = tx.try_send(());
         }
     }
 }
 fn run(
     dir: &Path,
     days: u8,
-    rx: mpsc::Receiver<Work>,
+    pending: Pending,
+    rx: mpsc::Receiver<()>,
     restore: bool,
     app: rune::AppHandle<State>,
 ) -> Result<(), String> {
@@ -118,18 +128,17 @@ fn run(
     }
     loop {
         match rx.recv_timeout(Duration::from_secs(900)) {
-            Ok(Work::Write(key, doc)) => {
-                let path = dir.join(format!("shot-{key}.png"));
-                if let Err(e) = doc.save(&path) {
-                    if path.exists() {
-                        fs::remove_file(path).map_err(fail)?;
+            Ok(()) => {
+                let batch = std::mem::take(&mut *pending.lock().expect("history queue"));
+                for (key, doc) in batch {
+                    let path = dir.join(format!("shot-{key}.png"));
+                    if let Err(e) = doc.save(&path) {
+                        if path.exists() {
+                            fs::remove_file(path).map_err(fail)?;
+                        }
+                        return Err(e);
                     }
-                    return Err(e);
                 }
-            }
-            Ok(Work::Clear) => {
-                prune(dir, 0, now()).map_err(fail)?;
-                return Ok(());
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -141,14 +150,8 @@ impl State {
     pub fn configure_history(&mut self, days: u8) {
         let Some(dir) = directory() else { return };
         let Some(app) = self.app.clone() else { return };
-        if let Some(old) = self.archive.take() {
-            if days == 0
-                && let Some(tx) = &old.sender
-            {
-                let _ = tx.send(Work::Clear);
-            }
-            drop(old);
-        }
+        // Disconnect and flush the old worker before pruning or restoring.
+        self.archive.take();
         if days == 0 {
             for e in &mut self.documents {
                 e.archive = None
@@ -160,9 +163,11 @@ impl State {
             return;
         }
         let restore = self.preferences.days == 0 && self.documents.is_empty();
-        let (sender, rx) = mpsc::channel();
+        let (sender, rx) = mpsc::sync_channel(1);
+        let pending = Pending::default();
+        let queue = pending.clone();
         let worker = std::thread::spawn(move || {
-            if let Err(e) = run(&dir, days, rx, restore, app.clone()) {
+            if let Err(e) = run(&dir, days, queue, rx, restore, app.clone()) {
                 app.update(move |s, _| {
                     s.status = format!("Local history stopped: {e}");
                     if let Some(app) = &s.app {
@@ -172,6 +177,7 @@ impl State {
             }
         });
         self.archive = Some(Archive {
+            pending,
             sender: Some(sender),
             worker: Some(worker),
         });
@@ -180,6 +186,49 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn flush_writes_only_the_latest_flattened_edit_for_each_capture() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("History");
+        let (sender, rx) = mpsc::sync_channel(1);
+        let pending = Pending::default();
+        let archive = Archive {
+            pending: pending.clone(),
+            sender: Some(sender),
+            worker: None,
+        };
+        let mut doc = Document::from_image(
+            image::RgbaImage::from_pixel(32, 24, image::Rgba([255; 4])),
+            "Test",
+        );
+        let first = archive.add(&doc);
+        let second = first + 1;
+        archive.update(second, &doc);
+        let mut mask = crate::Mark::start(crate::Tool::Redact, 0, 1., [2., 2.]);
+        mask.extend([30., 22.]);
+        doc.commit(mask);
+        for _ in 0..64 {
+            archive.update(first, &doc);
+        }
+        assert_eq!(pending.lock().unwrap().len(), 2);
+        drop(archive);
+        let app = rune::App::new(rune::AppSpec::new(
+            "Test",
+            (880., 580.),
+            State::new,
+            crate::ui::view,
+        ));
+        run(&dir, 1, pending, rx, false, app.handle()).unwrap();
+        let saved = prune(&dir, 1, now()).unwrap();
+        assert_eq!(saved.len(), 2);
+        let pixel = |i: usize| {
+            let restored = crate::capture::load(&saved[i].1, "History").unwrap();
+            assert!(!restored.can_undo());
+            restored.render().unwrap()[(12, 12)].0
+        };
+        assert_eq!(pixel(0), [255; 4]);
+        assert_eq!(pixel(1), [0, 0, 0, 255]);
+    }
     #[test]
     fn expires_only_owned_files_respects_capacity_and_clear() {
         let dir = tempfile::tempdir().unwrap();

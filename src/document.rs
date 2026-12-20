@@ -372,6 +372,17 @@ pub struct Document {
 }
 
 impl Document {
+    /// Share the immutable source and copy just the visible edits for a worker.
+    pub fn snapshot(&self) -> Self {
+        Self {
+            source: self.source.clone(),
+            label: self.label,
+            edits: self.edits.clone(),
+            undo: Vec::new(),
+            redo: Vec::new(),
+        }
+    }
+
     pub fn decode(bytes: &[u8], label: &'static str) -> Result<Self, String> {
         let mut reader = ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()
