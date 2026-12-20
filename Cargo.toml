@@ -37,3 +37,7 @@ path = "macos/lib.rs"
 
 [build-dependencies]
 cc = "1"
+
+[dev-dependencies]
+tear-host = { git = "https://github.com/anomalyco/tear", rev = "e8c9fd336f85c892714818a180f191b2e4f6d444" }
+tear-pbt = { git = "https://github.com/anomalyco/tear", rev = "e8c9fd336f85c892714818a180f191b2e4f6d444" }
