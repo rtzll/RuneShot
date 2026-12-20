@@ -101,8 +101,9 @@ bool rs_can_freeze(void) {
 
 // Only the worker waits. Blocks retain their own storage, so a late callback
 // cannot write into the Rust slice after timeout.
-bool rs_snapshot(uint32_t display, uint32_t width, uint32_t height, void *out) {
+bool rs_snapshot(uint32_t display, uint32_t width, uint32_t height, const uint32_t *rect, void *out) {
     if (NSThread.isMainThread) return false;
+    const CGRect source = rect ? CGRectMake(rect[0], rect[1], rect[2], rect[3]) : CGRectNull;
     if (@available(macOS 14, *)) {
         @autoreleasepool {
             dispatch_semaphore_t done = dispatch_semaphore_create(0);
@@ -117,6 +118,13 @@ bool rs_snapshot(uint32_t display, uint32_t width, uint32_t height, void *out) {
                     }
                     SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:screen excludingApplications:own exceptingWindows:@[]];
                     SCStreamConfiguration *config = [SCStreamConfiguration new];
+                    if (!CGRectIsNull(source)) {
+                        if (!CGRectContainsRect(CGRectMake(0, 0, screen.width, screen.height), source)) {
+                            dispatch_semaphore_signal(done);
+                            return;
+                        }
+                        config.sourceRect = source;
+                    }
                     config.width = width;
                     config.height = height;
                     config.showsCursor = NO;

@@ -144,15 +144,28 @@ fn record(
     let mut stitch = Stitch::new(first);
     let start = Instant::now();
     panel.show();
+    let mut full = false;
+    let limit = Duration::from_secs(90);
     loop {
-        let action = rx.recv_timeout(Duration::from_millis(240));
-        match action {
+        let remaining = limit.saturating_sub(start.elapsed());
+        let wait = if full {
+            remaining
+        } else {
+            remaining.min(Duration::from_millis(240))
+        };
+        let finish = match rx.recv_timeout(wait) {
             Ok(End::Cancel) | Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(None),
+            Ok(End::Finish) if !full => true,
             Ok(End::Finish) => break,
-            _ if start.elapsed() > Duration::from_secs(90) => break,
-            _ => {}
-        }
+            Err(mpsc::RecvTimeoutError::Timeout) if start.elapsed() >= limit => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => false,
+        };
+        // Include movement since the last tick even if Done was clicked immediately.
         let result = stitch.append(area.sample()?);
+        if finish {
+            break;
+        }
+        full = result.is_err();
         let height = stitch.output.height();
         let message = match result {
             Ok(true) => format!("Scroll down slowly   ·   {height} px"),
@@ -219,10 +232,16 @@ impl State {
             std::thread::sleep(Duration::from_millis(160));
             let result = (|| {
                 let frozen = area::freeze(&displays)?;
+                if frozen.is_empty() {
+                    return Err("Scrolling capture requires macOS 14 or later.".into());
+                }
                 let Some(region) = area::pick(&app, &displays, &frozen, false)? else {
                     return Ok(None);
                 };
-                let first = region.sample()?;
+                let display = region
+                    .display_index(&displays)
+                    .ok_or("Display unavailable.")?;
+                let first = region.extract(&frozen[display])?;
                 drop(frozen);
                 if first.height() < 48 || first.width() < 16 {
                     return Err("Select a larger region for scrolling.".into());
@@ -279,6 +298,14 @@ mod tests {
             };
             assert_eq!(*s.output.get_pixel(7, y), expected);
         }
+    }
+    #[test]
+    fn reaching_the_limit_keeps_the_last_successful_frame() {
+        let mut s = Stitch::new(frame(0));
+        s.output = RgbaImage::new(160, 8190);
+        assert!(s.append(frame(30)).is_err());
+        assert_eq!(s.output.height(), 8190);
+        assert_eq!(s.last, frame(0));
     }
     #[test]
     fn incompatible_frames_do_not_mutate_the_output() {

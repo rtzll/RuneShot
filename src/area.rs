@@ -372,7 +372,7 @@ pub fn freeze(screens: &[Screen]) -> Result<Vec<rune::Pixels>, String> {
                     };
                     let w = (screen.size.0 as f32 * screen.scale).round() as u32;
                     let h = (screen.size.1 as f32 * screen.scale).round() as u32;
-                    let data = runeshot_macos::snapshot(id, w, h)
+                    let data = runeshot_macos::snapshot(id, w, h, None)
                         .ok_or("Couldn’t freeze the screen. Check Screen Recording access.")?;
                     let pixels = rune::Pixels::new();
                     pixels.set(w, h, data);
@@ -393,12 +393,17 @@ pub fn freeze(screens: &[Screen]) -> Result<Vec<rune::Pixels>, String> {
 
 impl Area {
     pub fn sample(self) -> Result<image::RgbaImage, String> {
-        let images = freeze(&[self.screen])?;
-        self.extract(
-            images
-                .first()
-                .ok_or("Scrolling capture requires macOS 14.")?,
-        )
+        let NativeDisplayId::MacOS(id) = self.screen.id else {
+            return Err("Unknown display.".into());
+        };
+        let Frame { x, y, w, h } = self.frame;
+        let size = |length| (length as f32 * self.screen.scale).round() as u32;
+        let (width, height) = (size(w), size(h));
+        runeshot_macos::snapshot(id, width, height, Some([x, y, w, h]))
+            .and_then(|bytes| image::RgbaImage::from_raw(width, height, bytes))
+            .ok_or_else(|| {
+                "Couldn’t read this area. Check the display and Screen Recording access.".into()
+            })
     }
     pub fn crop(
         self,
@@ -412,7 +417,7 @@ impl Area {
             png,
         })
     }
-    fn extract(self, pixels: &rune::Pixels) -> Result<image::RgbaImage, String> {
+    pub fn extract(self, pixels: &rune::Pixels) -> Result<image::RgbaImage, String> {
         pixels
             .with_rgba(|w, h, bytes| {
                 let x = |p: u32| (p as u64 * w as u64 / self.screen.size.0 as u64) as u32;
@@ -501,6 +506,7 @@ pub fn pick(
         let p = &panels[0];
         p.send_pointer(PointerInput::move_to(140., 200.));
         p.send_pointer(PointerInput::down(140., 200., PointerButton::Primary));
+        std::thread::sleep(Duration::from_millis(80));
         p.send_pointer(PointerInput::move_to(380., 360.));
         std::thread::sleep(Duration::from_millis(100));
         p.send_pointer(PointerInput::up(380., 360., PointerButton::Primary));
@@ -543,11 +549,12 @@ pub fn pick(
 pub fn check_picker(app: rune::App<State>) {
     let app = app.windowless().accessory().keep_running();
     let owner = app.handle();
-    app.handle().update(move |_, _| {
+    app.handle().update(move |s, _| {
         let displays = screens();
+        let frozen = vec![s.sample.source.clone(); displays.len()];
         std::thread::spawn(move || {
             for precision in [false, true] {
-                let result = pick(&owner, &displays, &[], precision);
+                let result = pick(&owner, &displays, &frozen, precision);
                 eprintln!("Picker smoke result {result:?}");
                 if !matches!(
                     result,
