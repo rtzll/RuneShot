@@ -81,7 +81,7 @@ impl State {
             let result = Comparison::new(&doc);
             app.update(move |s, _| {
                 s.busy = None;
-                if token != s.edit_generation {
+                if !s.accepts_overlay(token) {
                     return;
                 }
                 match result {

@@ -188,6 +188,28 @@ mod tests {
         assert!(pixels.iter().any(|p| p.alpha() > 230 && p.red() > 230));
     }
     #[test]
+    fn export_commits_the_draft_or_keeps_an_invalid_draft_editable() {
+        let mut s = State::new();
+        s.insert(s.sample.clone());
+        let generation = s.edit_generation;
+        s.draft = Some(Draft {
+            index: None,
+            mark: Mark::start(Tool::Text, 0xffffff, 38., [100., 100.]),
+            input: rune::TextEdit::new("x".repeat(4097)),
+            backing: true,
+        });
+        assert!(!s.accepts_overlay(generation));
+        assert!(!s.ready_to_export());
+        assert!(s.current().edits.is_empty());
+        s.draft.as_mut().unwrap().input = rune::TextEdit::new("Final");
+        assert!(s.ready_to_export());
+        assert!(s.draft.is_none());
+        assert!(!s.accepts_overlay(generation));
+        assert_eq!(s.current().edits[0].label.as_ref().unwrap().text, "Final");
+        assert!(s.ready_to_export());
+        assert_eq!(s.current().edits.len(), 1);
+    }
+    #[test]
     fn retyping_a_label_is_one_undoable_change() {
         let mut s = State::new();
         s.insert(s.sample.clone());

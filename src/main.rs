@@ -738,8 +738,26 @@ impl State {
         });
     }
 
-    fn save(&mut self, tx: &mut Tx) {
+    /// Commit the visible text before taking a snapshot for export or OCR.
+    /// A failed layout leaves the draft editable and blocks the export.
+    fn ready_to_export(&mut self) -> bool {
         if self.home || self.busy.is_some() || self.pending.is_some() {
+            return false;
+        }
+        self.finish_label();
+        self.draft.is_none()
+    }
+
+    fn accepts_overlay(&self, generation: u64) -> bool {
+        !self.home
+            && self.edit_generation == generation
+            && self.pending.is_none()
+            && self.draft.is_none()
+            && self.selection.adjusting.is_none()
+    }
+
+    fn save(&mut self, tx: &mut Tx) {
+        if !self.ready_to_export() {
             return;
         }
         let doc = self.current().clone();
@@ -783,21 +801,21 @@ impl State {
     }
 
     fn copy(&mut self) {
-        if self.home || self.busy.is_some() || self.pending.is_some() {
+        if !self.ready_to_export() {
             return;
         }
         self.copy_document(self.current().clone(), None);
     }
 
     fn copy_text(&mut self) {
-        if self.home || self.busy.is_some() || self.pending.is_some() {
+        if !self.ready_to_export() {
             return;
         }
         self.recognize_text(self.current().clone(), None, false);
     }
 
     fn copy_markdown(&mut self, tx: &mut Tx) {
-        if self.home || self.busy.is_some() || self.pending.is_some() {
+        if !self.ready_to_export() {
             return;
         }
         if let Some(r) = &self.reading
@@ -941,6 +959,7 @@ fn keys(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
     if s.draft.is_some() {
         match event.key {
             Key::Enter => s.finish_label(),
+            Key::Command('s') => s.save(tx),
             Key::Escape => s.clear_selection(),
             _ => return false,
         }

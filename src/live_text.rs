@@ -106,7 +106,7 @@ impl Selection {
 }
 impl State {
     pub fn read_words(&mut self) {
-        if self.home || self.busy.is_some() {
+        if !self.ready_to_export() {
             return;
         }
         let Some(app) = self.app.clone() else { return };
@@ -118,7 +118,7 @@ impl State {
             let result = doc.png().and_then(|png| ocr::scan(&png));
             app.update(move |s, _| {
                 s.busy = None;
-                if token == s.edit_generation && !s.home {
+                if s.accepts_overlay(token) {
                     match result {
                         Ok(r) if !r.words.is_empty() => {
                             s.reading = Some(Selection::from_words(r.words));
