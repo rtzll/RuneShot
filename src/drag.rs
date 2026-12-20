@@ -60,7 +60,7 @@ impl Source {
             fs::write(&path, &source.png).ok()?;
             item = item.file(path);
         }
-        if let Some(thumbnail) = thumbnail(image, size, radius) {
+        if let Some(thumbnail) = drag_picture(image, size, radius, images.len()) {
             item = item.image(thumbnail.over_element());
         }
         self.file.set(Some(dir));
@@ -73,7 +73,15 @@ impl Source {
 }
 
 // Lift the image without the hover controls. Match the card's aspect fit, even for narrow crops.
-fn thumbnail(image: &Pixels, (width, height): (f32, f32), radius: f32) -> Option<DragImage> {
+fn thumbnail(image: &Pixels, size: (f32, f32), radius: f32) -> Option<DragImage> {
+    drag_picture(image, size, radius, 1)
+}
+fn drag_picture(
+    image: &Pixels,
+    (width, height): (f32, f32),
+    radius: f32,
+    count: usize,
+) -> Option<DragImage> {
     let (width, height) = ((width * 2.) as u32, (height * 2.) as u32);
     let radius = radius * 2.;
     let mut canvas = image::RgbaImage::new(width, height);
@@ -103,6 +111,12 @@ fn thumbnail(image: &Pixels, (width, height): (f32, f32), radius: f32) -> Option
             ((width - dw) / 2).into(),
             ((height - dh) / 2).into(),
         );
+        if count > 1
+            && let Some(label) =
+                crate::label::Label::new(count.to_string(), 46, crate::ui::ACCENT, true, true)
+        {
+            label.overlay(&mut canvas, i64::from(width) - 57, 11);
+        }
         DragImage::rgba(width, height, &canvas)
     })?
 }

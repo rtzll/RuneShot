@@ -36,6 +36,13 @@ impl Label {
     pub fn size(&self) -> (u32, u32) {
         self.image.size()
     }
+    pub fn overlay(&self, target: &mut image::RgbaImage, x: i64, y: i64) {
+        self.image.with_rgba(|w, h, bytes| {
+            if let Some(img) = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(w, h, bytes) {
+                image::imageops::overlay(target, &img, x, y);
+            }
+        });
+    }
     pub fn draw(&self, target: &mut sk::Pixmap, x: i32, y: i32) {
         target.draw_pixmap(
             x,

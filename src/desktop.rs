@@ -256,6 +256,7 @@ impl Preview {
         // Retire locally on release. The next click doesn't need an app round trip.
         self.look(id, false);
         self.cards.remove(slot.index);
+        self.selected.retain(|i| *i != id);
         self.closing.push(id);
         self.repeat = self
             .cards
@@ -1282,6 +1283,14 @@ mod tests {
         s.cards.push(card);
         let item = s.drag_item(42, (120., 80.)).unwrap();
         assert_eq!(item.paths().len(), 2);
+        let picture = image::load_from_memory(item.drag_image().unwrap().png_data())
+            .unwrap()
+            .to_rgba8();
+        assert!(
+            picture
+                .pixels()
+                .any(|p| p[0] == 255 && p[1] == 152 && p[2] == 104)
+        );
         for (p, value) in item.paths().iter().zip([42, 10]) {
             assert_eq!(std::fs::read(p).unwrap(), vec![value]);
         }
