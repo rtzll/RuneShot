@@ -180,6 +180,7 @@ impl State {
 
     pub fn clear_selection(&mut self) {
         self.edit_generation = self.edit_generation.wrapping_add(1);
+        self.backdrop = None;
         self.compare = None;
         self.reading = None;
         self.draft = None;

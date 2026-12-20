@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 mod area;
+mod backdrop;
 mod brushes;
 mod capture;
 mod combine;
@@ -108,6 +109,7 @@ struct State {
     pending: Option<Mark>,
     selection: selection::Selection,
     draft: Option<label::Draft>,
+    backdrop: Option<backdrop::Style>,
     compare: Option<compare::Comparison>,
     reading: Option<live_text::Selection>,
     edit_generation: u64,
@@ -150,6 +152,7 @@ impl State {
             pending: None,
             selection: selection::Selection::default(),
             draft: None,
+            backdrop: None,
             compare: None,
             reading: None,
             edit_generation: 0,
@@ -941,6 +944,20 @@ fn keys(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Escape => s.clear_selection(),
             _ => return false,
         }
+        return true;
+    }
+    if s.backdrop.is_some() {
+        match event.key {
+            Key::Enter => s.apply_style(),
+            Key::Escape => s.backdrop = None,
+            Key::Command('q') => tx.quit(),
+            Key::Command('w') => tx.close_window(),
+            _ => {}
+        }
+        return true;
+    }
+    if !s.home && matches!(&event.key,Key::Text(t) if t.eq_ignore_ascii_case("d")) {
+        s.begin_style();
         return true;
     }
     if !s.home && matches!(&event.key,Key::Text(t) if t.eq_ignore_ascii_case("v")) {

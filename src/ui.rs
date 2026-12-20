@@ -557,17 +557,8 @@ fn region_controls(s: &State, frame: Frame, scale: f32, w: f32, h: f32) -> Optio
     Some(canvas(shape).key("selection").absolute(0., 0.).size(w, h))
 }
 
-fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
+pub fn artwork(s: &State, f: Frame, scale: f32) -> El {
     let doc = s.current();
-    let f = doc.frame();
-    let fit = ((w - 2. * PAD) / f.w as f32).min((h - 2. * PAD) / f.h as f32);
-    let scale = fit * s.viewport.zoom;
-    let geometry = crate::viewport::Geometry {
-        size: [w, h],
-        paper: [fit * f.w as f32, fit * f.h as f32],
-        actual: 1. / (density * fit),
-    };
-    let [x, y] = s.viewport.origin(geometry);
     let (pw, ph) = (f.w as f32 * scale, f.h as f32 * scale);
     let (iw, ih) = doc.source.size();
     let image = el()
@@ -611,16 +602,31 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
                 .size(r.w as f32 * scale, r.h as f32 * scale)
                 .absolute(x, y)
         });
-    let mut page = el()
-        .key("paper")
-        .size(pw, ph)
-        .clip_rounded(0.)
-        .fill(color(0x34343b))
+    el().size(pw, ph)
         .child(image)
         .children(blocks)
         .children(layers)
         .child(canvas(shape).size(pw, ph).absolute(0., 0.))
         .children(s.draft.as_ref().map(|d| d.view(f, scale, pw, ph)))
+}
+fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
+    let doc = s.current();
+    let f = doc.frame();
+    let fit = ((w - 2. * PAD) / f.w as f32).min((h - 2. * PAD) / f.h as f32);
+    let scale = fit * s.viewport.zoom;
+    let geometry = crate::viewport::Geometry {
+        size: [w, h],
+        paper: [fit * f.w as f32, fit * f.h as f32],
+        actual: 1. / (density * fit),
+    };
+    let [x, y] = s.viewport.origin(geometry);
+    let (pw, ph) = (f.w as f32 * scale, f.h as f32 * scale);
+    let mut page = el()
+        .key("paper")
+        .size(pw, ph)
+        .clip_rounded(0.)
+        .fill(color(0x34343b))
+        .child(artwork(s, f, scale))
         .children(s.compare.as_ref().map(|c| c.view(pw, ph)))
         .children(s.reading.as_ref().map(|r| r.overlay(pw, ph)))
         .cursor(if s.compare.is_some() {
@@ -630,6 +636,7 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
         } else {
             s.selection.cursor()
         })
+        .on_secondary_press(|s: &mut State, _, _| s.begin_style())
         .on_pointer_move_local(State::hover_region)
         .on_hover_change(|s: &mut State, over, _| {
             if !over {
@@ -781,6 +788,9 @@ fn footer(s: &State) -> Option<El> {
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let (w, h) = cx.window_size();
+    if let Some(style) = s.backdrop {
+        return style.view(s, w, h, cx.titlebar_inset());
+    }
     let mut root = col()
         .w_full()
         .h_full()
