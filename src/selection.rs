@@ -83,6 +83,27 @@ impl Frame {
 
 fn adjusted(mark: &Mark, frame: Frame, corner: Option<usize>, delta: Point) -> Mark {
     let mut next = mark.clone();
+    if mark.tool == crate::Tool::Arrow {
+        let [[left, top], _, [right, bottom], _] = frame.corners();
+        let [a, b] = [mark.points[0], mark.points[1]];
+        for (i, p) in next.points.iter_mut().enumerate() {
+            if let Some(end) = corner {
+                if i == end {
+                    p[0] = (p[0] + delta[0]).clamp(left, right);
+                    p[1] = (p[1] + delta[1]).clamp(top, bottom)
+                }
+            } else {
+                for (j, (lo, hi)) in [(left, right), (top, bottom)].into_iter().enumerate() {
+                    let min = lo - a[j].min(b[j]);
+                    let max = hi - a[j].max(b[j]);
+                    if min <= max {
+                        p[j] += delta[j].clamp(min, max)
+                    }
+                }
+            }
+        }
+        return next;
+    }
     let Some(bounds) = mark.bounds().intersection(frame) else {
         return next;
     };
@@ -105,6 +126,9 @@ impl State {
             let m = doc.edits.get(i)?;
             if !m.tool.region() {
                 return None;
+            }
+            if m.tool == crate::Tool::Arrow {
+                return arrow_hit(m, i, point, scale);
             }
             let mut hit = m.bounds().intersection(frame)?.hit(i, point, scale)?;
             if m.label.is_some() {
@@ -204,5 +228,48 @@ impl State {
             self.pending = Some(next);
         }
         true
+    }
+}
+
+fn arrow_hit(m: &Mark, index: usize, [x, y]: Point, scale: f32) -> Option<Hit> {
+    let [a, b] = [m.points[0], m.points[1]];
+    let dist = |p: Point| (p[0] - x).hypot(p[1] - y) * scale;
+    let end = usize::from(dist(b) < dist(a));
+    if dist(m.points[end]) <= 8. {
+        return Some(Hit {
+            index,
+            corner: Some(end),
+        });
+    }
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let t = (((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)).clamp(0., 1.);
+    (dist([a[0] + dx * t, a[1] + dy * t]) <= 5. + m.width * scale / 2.).then_some(Hit {
+        index,
+        corner: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn arrow_ends_preserve_direction_and_horizontal_lines_move() {
+        let mut m = Mark::start(crate::Tool::Arrow, 0, 2., [80., 40.]);
+        m.extend([10., 40.]);
+        let f = Frame {
+            x: 0,
+            y: 0,
+            w: 100,
+            h: 100,
+        };
+        assert_eq!(arrow_hit(&m, 1, [11., 41.], 1.).unwrap().corner, Some(1));
+        assert_eq!(arrow_hit(&m, 1, [40., 40.], 1.).unwrap().corner, None);
+        assert!(arrow_hit(&m, 1, [40., 20.], 1.).is_none());
+        let next = adjusted(&m, f, Some(1), [20., -100.]);
+        assert_eq!(next.points, [[80., 40.], [30., 0.]]);
+        assert_eq!(
+            adjusted(&m, f, None, [-40., 20.]).points,
+            [[70., 60.], [0., 60.]]
+        );
     }
 }

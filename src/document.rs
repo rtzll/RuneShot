@@ -104,6 +104,7 @@ impl Tool {
         matches!(
             self,
             Self::Highlight
+                | Self::Arrow
                 | Self::Text
                 | Self::Number
                 | Self::Spotlight

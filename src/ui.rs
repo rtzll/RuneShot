@@ -479,7 +479,18 @@ fn region_controls(s: &State, frame: Frame, scale: f32, w: f32, h: f32) -> Optio
     let selection = &s.selection;
     let hit = selection.adjusting.or(selection.hover);
     let i = hit.map(|hit| hit.index).or(selection.active)?;
-    let region = s.visible_marks().nth(i)?.bounds().intersection(frame)?;
+    let mark = s.visible_marks().nth(i)?;
+    if mark.tool == Tool::Arrow {
+        let mut shape = Shape::new();
+        for p in &mark.points {
+            let [x, y] = frame.map(*p, scale);
+            shape = shape
+                .rounded_rect([x - 5., y - 5., 10., 10.], 5., Color::WHITE)
+                .rounded_rect([x - 3.5, y - 3.5, 7., 7.], 3.5, color(ACCENT));
+        }
+        return Some(canvas(shape).key("selection").absolute(0., 0.).size(w, h));
+    }
+    let region = mark.bounds().intersection(frame)?;
     let corners = region.corners().map(|p| frame.map(p, scale));
     let active = selection.active == Some(i);
     let ink = color(ACCENT);
