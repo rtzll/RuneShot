@@ -652,3 +652,23 @@ fn edited_cards_return_flattened_once_and_keep_editable_history() {
     s.finish_return(new, doc.preview_image());
     assert!(preview_ids(&s).is_empty());
 }
+
+#[test]
+fn rune_pinch_preserves_document_and_double_click_returns_to_fit() {
+    let mut s = State::new();
+    s.insert(s.sample.clone());
+    let mut rt = Runtime::new(s, ui::view, (880., 580.), Env::default());
+    rt.frame(0.);
+    rt.magnify_event(rune::MagnifyEvent::new(1.).at(400., 280.));
+    rt.frame(0.01);
+    assert_eq!(rt.state.viewport.zoom, 2.);
+    for _ in 0..2 {
+        rt.pointer_move(400., 280.);
+        rt.pointer_down(400., 280.);
+        rt.frame(0.01);
+        rt.pointer_up(400., 280.);
+        rt.frame(0.01);
+    }
+    assert_eq!(rt.state.viewport.zoom, 1.);
+    assert!(!rt.state.current().can_undo());
+}

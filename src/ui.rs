@@ -524,10 +524,17 @@ fn region_controls(s: &State, frame: Frame, scale: f32, w: f32, h: f32) -> Optio
     Some(canvas(shape).key("selection").absolute(0., 0.).size(w, h))
 }
 
-fn paper(s: &State, w: f32, h: f32) -> El {
+fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
     let doc = s.current();
     let f = doc.frame();
-    let scale = ((w - 2. * PAD) / f.w as f32).min((h - 2. * PAD) / f.h as f32);
+    let fit = ((w - 2. * PAD) / f.w as f32).min((h - 2. * PAD) / f.h as f32);
+    let scale = fit * s.viewport.zoom;
+    let geometry = crate::viewport::Geometry {
+        size: [w, h],
+        paper: [fit * f.w as f32, fit * f.h as f32],
+        actual: 1. / (density * fit),
+    };
+    let [x, y] = s.viewport.origin(geometry);
     let (pw, ph) = (f.w as f32 * scale, f.h as f32 * scale);
     let (iw, ih) = doc.source.size();
     let image = el()
@@ -570,7 +577,20 @@ fn paper(s: &State, w: f32, h: f32) -> El {
                 s.selection.hover = None;
             }
         })
-        .on_drag(State::drag);
+        .on_drag(move |s: &mut State, d, tx| {
+            if d.clicks == 2 && !d.cancelled() {
+                if d.phase == Phase::Up {
+                    let zoom = if s.viewport.zoom == 1. {
+                        geometry.actual
+                    } else {
+                        1.
+                    };
+                    s.viewport.magnify(geometry, [x + d.x, y + d.y], zoom, tx)
+                }
+            } else {
+                s.drag(d, tx)
+            }
+        });
     if let Some(m) = &s.pending
         && m.tool == Tool::Crop
         && m.valid()
@@ -584,12 +604,37 @@ fn paper(s: &State, w: f32, h: f32) -> El {
             (w, h),
         ));
     }
-    el().w_full().h(h).fill(color(DARK)).center().child(
-        el().size(pw, ph)
-            .shadow(6., 18., Color::BLACK.alpha(0.38))
-            .child(page)
-            .children(region_controls(s, f, scale, pw, ph)),
-    )
+    el().w_full()
+        .h(h)
+        .fill(color(DARK))
+        .clip_rounded(0.)
+        .on_magnify(move |s: &mut State, e, tx| {
+            if s.pending.is_some() {
+                return false;
+            }
+            s.viewport
+                .magnify(geometry, [e.x, e.y], s.viewport.zoom * (1. + e.delta), tx);
+            true
+        })
+        .on_wheel(move |s: &mut State, e, _| {
+            s.pending.is_none() && s.viewport.pan(geometry, [e.dx, e.dy])
+        })
+        .children(s.viewport.indicator.then(|| {
+            el().absolute(w / 2. - 34., h - 44.)
+                .paint_order(3)
+                .size(68., 26.)
+                .center()
+                .radius(13.)
+                .fill(color(DARK).alpha(0.9))
+                .child(label(&format!("{:.0}%", scale * density * 100.)))
+        }))
+        .child(
+            el().absolute(x, y)
+                .size(pw, ph)
+                .shadow(6., 18., Color::BLACK.alpha(0.38))
+                .child(page)
+                .children(region_controls(s, f, scale, pw, ph)),
+        )
 }
 
 fn footer(s: &State) -> Option<El> {
@@ -667,7 +712,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                 bar.absolute(0., h - FOOTER).fill(color(DARK).alpha(0.9))
             }
         });
-        root.child(paper(s, w, height)).children(bottom)
+        root.child(paper(s, w, height, cx.env().scale))
+            .children(bottom)
     };
     if s.dropping {
         root = root.child(

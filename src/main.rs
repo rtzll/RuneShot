@@ -13,6 +13,7 @@ mod quick_look;
 mod selection;
 mod settings;
 mod ui;
+mod viewport;
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -90,6 +91,7 @@ struct State {
     weight: usize,
     pending: Option<Mark>,
     selection: selection::Selection,
+    viewport: viewport::Viewport,
     dropping: bool,
 }
 
@@ -123,11 +125,13 @@ impl State {
             weight: 1,
             pending: None,
             selection: selection::Selection::default(),
+            viewport: Default::default(),
             dropping: false,
         }
     }
 
     fn show(&mut self, home: bool) {
+        self.viewport = Default::default();
         self.home = home || self.documents.is_empty();
         self.confirmation = None;
         self.clear_selection();
@@ -150,6 +154,7 @@ impl State {
     }
 
     fn switch(&mut self, delta: isize) {
+        self.viewport = Default::default();
         self.confirmation = None;
         self.clear_selection();
         self.status.clear();
@@ -175,7 +180,11 @@ impl State {
     fn modify(&mut self, f: impl FnOnce(&mut Document)) {
         let entry = &mut self.documents[self.index];
         let before = entry.doc.undo_depth();
+        let old = entry.doc.frame();
         f(&mut entry.doc);
+        if old != entry.doc.frame() {
+            self.viewport = Default::default()
+        }
         if entry.doc.undo_depth() != before {
             let visible = entry.preview.id().is_some();
             entry.preview = CardState::Changed;
@@ -774,6 +783,9 @@ impl State {
     }
 
     fn poll(&mut self, _: f64, tx: &mut Tx) -> bool {
+        if self.viewport.poll(tx) {
+            return true;
+        }
         self.dropped_files.poll(Instant::now(), tx);
         let Some((_, until)) = self.confirmation else {
             return false;
