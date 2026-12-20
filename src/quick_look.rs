@@ -143,6 +143,17 @@ fn view(image: &Image, cx: &mut Cx<Image>) -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tear_pbt::test(runs = 64)]
+    fn quick_look_stays_in_bounds_on_any_display(image: [u16; 2], display: [u16; 2]) {
+        let [w, h] = image.map(|n| u32::from(n).max(1));
+        let [width, height] = display.map(|n| f32::from(n).max(1.));
+        let (x, y) = fit((w, h), (width, height));
+        assert!(x > 0. && x <= width * 0.82 + 0.01 && x <= 2. * w as f32);
+        assert!(y > 0. && y <= height * 0.82 + 0.01 && y <= 2. * h as f32);
+        assert!((x / w as f32 - y / h as f32).abs() < 0.00001);
+    }
+
     #[test]
     fn large_images_fit_both_axes_and_tiny_crops_keep_their_shape() {
         for (w, h) in [(4000, 1000), (600, 2100), (1280, 720), (1, 5)] {

@@ -100,6 +100,47 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tear_pbt::test(runs = 48)]
+    fn comparison_skips_mismatched_captures_and_cannot_change_the_export(
+        widths: [u8; crate::HISTORY],
+        index: u8,
+        drag: i16,
+    ) {
+        let make = |i: usize| {
+            Document::from_image(
+                image::RgbaImage::from_pixel(
+                    1 + u32::from(widths[i] % 3),
+                    3,
+                    image::Rgba([i as u8, 4, 5, 255]),
+                ),
+                "Compare",
+            )
+        };
+        let mut s = State::with_sample(make(0));
+        for i in 0..widths.len() {
+            s.insert(make(i));
+        }
+        let current = usize::from(index) % widths.len();
+        s.switch((widths.len() - 1 - current) as isize);
+        let before = s.current().png().unwrap();
+        let wanted = (0..current)
+            .rev()
+            .find(|&j| widths[j] % 3 == widths[current] % 3);
+        let found = s.previous_match();
+        assert_eq!(found.is_some(), wanted.is_some());
+        if let Some(doc) = found {
+            assert_eq!(doc.render().unwrap()[(0, 0)][0] as usize, wanted.unwrap());
+            let mut c = Comparison::new(doc).unwrap();
+            c.scrub(drag as f32, 160.);
+            assert!((0.0..=1.0).contains(&c.split));
+            s.compare = Some(c);
+            assert_eq!(s.current().png().unwrap(), before);
+            s.switch(1);
+            assert!(s.compare.is_none());
+        }
+    }
+
     #[test]
     fn compares_only_equal_frames_and_never_changes_export() {
         let mut s = State::new();

@@ -173,3 +173,30 @@ fn queued_exports_keep_click_order_across_eviction(requests: Vec<(u8, u8)>, evic
     assert!(s.busy.is_none() && s.queued_exports.is_empty());
     assert_eq!(s.index, if fail && count < HISTORY { count } else { 0 });
 }
+
+#[tear_pbt::test(runs = 12)]
+fn simultaneous_saves_preserve_existing_files_and_every_new_capture(count: u8) {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path();
+    let name = "Evening 🌅.png";
+    let original = folder.join(name);
+    std::fs::write(&original, b"existing").unwrap();
+    let writers = 2 + count % 5;
+    let start = std::sync::Barrier::new(writers.into());
+    std::thread::scope(|scope| {
+        for id in 1..=writers {
+            let ready = &start;
+            scope.spawn(move || {
+                let doc = picture(id);
+                ready.wait();
+                let path = doc.save_unique(folder, name).unwrap();
+                assert_eq!(image::open(path).unwrap().to_rgba8(), doc.render().unwrap());
+            });
+        }
+    });
+    assert_eq!(std::fs::read(original).unwrap(), b"existing");
+    assert_eq!(
+        std::fs::read_dir(folder).unwrap().count(),
+        usize::from(writers) + 1
+    );
+}
