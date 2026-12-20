@@ -71,6 +71,7 @@ type Pick = Result<Option<Area>, String>;
 struct Picker {
     screen: Screen,
     precision: bool,
+    pointer: Option<Point>,
     frozen: Option<rune::Pixels>,
     selection: Selection,
     start: Option<(Point, Option<Frame>)>,
@@ -83,6 +84,7 @@ impl Picker {
         Self {
             screen,
             precision,
+            pointer: None,
             frozen: None,
             selection: Selection::default(),
             start: None,
@@ -140,6 +142,10 @@ impl Picker {
     }
 
     fn hover(&mut self, p: rune::PointerEvent, tx: &mut Tx) {
+        if self.precision && self.rect.is_none() && self.frozen.is_some() {
+            self.pointer = Some([p.x, p.y]);
+            return;
+        }
         if !self.precision || p.pressing {
             tx.live_only();
             return;
@@ -157,6 +163,7 @@ impl Picker {
             return;
         }
         let p = [d.x.round().clamp(0., d.w), d.y.round().clamp(0., d.h)];
+        self.pointer = Some(p);
         if d.phase == Phase::Down {
             self.start = Some((p, self.rect));
             self.selection.adjusting = self.rect.and_then(|r| r.hit(0, p, 1.));
@@ -189,6 +196,51 @@ impl Picker {
     }
 }
 
+fn loupe_position(p: Point, size: Point) -> Point {
+    std::array::from_fn(|i| {
+        if p[i] + 112. < size[i] {
+            p[i] + 20.
+        } else {
+            (p[i] - 112.).max(0.)
+        }
+    })
+}
+fn loupe(image: &rune::Pixels, p: Point, size: Point) -> El {
+    let [x, y] = loupe_position(p, size);
+    let sample = rune::Pixels::new();
+    image.with_rgba(|w, h, bytes| {
+        let cx = (p[0] / size[0] * w as f32).round() as i32;
+        let cy = (p[1] / size[1] * h as f32).round() as i32;
+        let mut data = Vec::with_capacity(900);
+        for j in -7..=7 {
+            for i in -7..=7 {
+                let col = (cx + i).clamp(0, w as i32 - 1) as u32;
+                let row = (cy + j).clamp(0, h as i32 - 1) as u32;
+                let offset = ((row * w + col) * 4) as usize;
+                data.extend_from_slice(&bytes[offset..offset + 4])
+            }
+        }
+        sample.set(15, 15, data);
+    });
+    el().absolute(x, y)
+        .size(90., 90.)
+        .paint_order(5)
+        .radius(15.)
+        .pixels_fit(&sample, rune::SurfaceFit::Fill)
+        .image_filter(rune::ImageFilter::Nearest)
+        .border(1., Color::WHITE.alpha(0.85))
+        .shadow(4., 12., Color::BLACK.alpha(0.4))
+        .child(
+            el().absolute(40., 40.)
+                .size(10., 10.)
+                .border(1., Color::BLACK),
+        )
+        .child(
+            el().absolute(41., 41.)
+                .size(8., 8.)
+                .border(1., Color::WHITE),
+        )
+}
 fn toolbar(w: f32, h: f32, r: Frame) -> El {
     let x = (r.x as f32 + r.w as f32 / 2. - 71.).clamp(6., (w - 148.).max(6.));
     let below = r.bottom() as f32 + 14.;
@@ -252,6 +304,11 @@ fn picker(s: &Picker, w: f32, h: f32) -> El {
         );
     }
     let mut root = root.child(surface);
+    if let (Some(p), Some(img)) = (s.pointer, &s.frozen)
+        && (s.start.is_some() || s.precision && s.rect.is_none())
+    {
+        root = root.child(loupe(img, p, [w, h]));
+    }
     if let Some(rect) = s.rect {
         let Frame { x, y, w: a, h: b } = rect;
         let scale = s.screen.scale;
@@ -526,6 +583,14 @@ mod tests {
         }
     }
 
+    #[test]
+    fn loupe_flips_away_from_edges_and_selection() {
+        for p in [[959., 10.], [960., 600.], [10., 590.], [450., 300.]] {
+            let [x, y] = loupe_position(p, [960., 600.]);
+            assert!(x >= 0. && y >= 0. && x + 90. <= 960. && y + 90. <= 600.);
+            assert!(x > p[0] || x + 90. < p[0]);
+        }
+    }
     #[test]
     fn frozen_crop_is_local_retina_and_contains_only_the_selection() {
         let src = rune::Pixels::new();
