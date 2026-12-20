@@ -185,6 +185,8 @@ impl State {
 }
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[tear_pbt::test(runs = 32)]
     fn pruning_preserves_newest_live_captures_only(ages: [u8; 12], window: u8) {
         let dir = tempfile::tempdir().unwrap();
@@ -212,7 +214,6 @@ mod tests {
         }
     }
 
-    use super::*;
     #[test]
     fn flush_writes_only_the_latest_flattened_edit_for_each_capture() {
         let temp = tempfile::tempdir().unwrap();

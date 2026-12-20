@@ -209,6 +209,30 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tear_pbt::test(runs = 64)]
+    fn pin_gestures_keep_the_image_proportional(size: [u8; 2], gestures: Vec<(i16, i16, bool)>) {
+        let mut r = Rect {
+            x: -20.,
+            y: 100.,
+            w: 80. + f32::from(size[0]),
+            h: 80. + f32::from(size[1]),
+        };
+        let ratio = r.w / r.h;
+        for (dx, dy, resize) in gestures {
+            let next = r.transformed(dx.into(), dy.into(), resize);
+            if resize {
+                assert_eq!((next.x, next.y), (r.x, r.y));
+                assert!((next.w / next.h - ratio).abs() < 0.0001);
+                assert!(next.w.min(next.h) >= 79.99 && next.w.max(next.h) <= 1600.01);
+            } else {
+                assert_eq!((next.w, next.h), (r.w, r.h));
+                assert_eq!((next.x, next.y), (r.x + f32::from(dx), r.y + f32::from(dy)));
+            }
+            r = next;
+        }
+    }
+
     #[test]
     fn resizing_preserves_ratio_and_moving_keeps_size() {
         let r = Rect {

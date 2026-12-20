@@ -79,6 +79,38 @@ impl Viewport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tear_pbt::test(runs = 72)]
+    fn zoom_and_pan_never_expose_space_past_an_edge(
+        size: [u16; 2],
+        cursor: [u8; 2],
+        shifts: Vec<[i16; 2]>,
+    ) {
+        let size = size.map(|x| f32::from(x) + 1.);
+        let g = Geometry {
+            size,
+            paper: size,
+            actual: 2.,
+        };
+        let anchor = [
+            size[0] * f32::from(cursor[0]) / 255.,
+            size[1] * f32::from(cursor[1]) / 255.,
+        ];
+        let mut v = Viewport::default();
+        v.zoom_to(g, anchor, 3.);
+        for (p, start) in anchor.into_iter().zip(v.origin(g)) {
+            assert!(((p - start) / v.zoom - p).abs() < 0.02);
+        }
+        for shift in shifts {
+            v.pan(g, shift.map(f32::from));
+            for (p, length) in v.origin(g).into_iter().zip(size) {
+                assert!(p <= 0. && p + length * v.zoom >= length);
+            }
+        }
+        v.zoom_to(g, anchor, 1.);
+        assert_eq!(v.origin(g), [0., 0.]);
+    }
+
     #[test]
     fn pinch_keeps_source_point_under_cursor_and_pan_stops_at_edges() {
         let g = Geometry {

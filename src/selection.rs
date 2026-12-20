@@ -13,7 +13,7 @@ pub struct Selection {
     pub guides: [Option<f32>; 2],
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hit {
     pub index: usize,
     pub corner: Option<usize>,
@@ -308,6 +308,50 @@ fn arrow_hit(m: &Mark, index: usize, [x, y]: Point, scale: f32) -> Option<Hit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tear_pbt::test(runs = 120)]
+    fn moves_and_corner_drags_stay_inside_the_crop(
+        offset: [u8; 2],
+        extent: [u8; 2],
+        delta: [i16; 2],
+        handle: Option<u8>,
+    ) {
+        let frame = Frame {
+            x: 43,
+            y: 19,
+            w: 260,
+            h: 260,
+        };
+        let x = u32::from(offset[0]);
+        let y = u32::from(offset[1]);
+        let r = Frame {
+            x: frame.x + x,
+            y: frame.y + y,
+            w: 1 + u32::from(extent[0]) % (frame.w - x),
+            h: 1 + u32::from(extent[1]) % (frame.h - y),
+        };
+        let corner = handle.map(|i| usize::from(i % 4));
+        let next = r.adjusted(frame, corner, delta.map(f32::from));
+        assert_eq!(next.intersection(frame), Some(next));
+        if let Some(i) = corner {
+            let opposite = (i + 2) % 4;
+            assert_eq!(next.corners()[opposite], r.corners()[opposite]);
+        } else {
+            assert_eq!((next.w, next.h), (r.w, r.h));
+        }
+        let center = [
+            next.x as f32 + next.w as f32 / 2.,
+            next.y as f32 + next.h as f32 / 2.,
+        ];
+        assert_eq!(
+            next.hit(3, center, 0.5),
+            Some(Hit {
+                index: 3,
+                corner: None
+            })
+        );
+    }
+
     #[test]
     fn snap_uses_screen_distance_and_ignores_self() {
         let mut m = Mark::start(crate::Tool::Box, 0, 1., [12., 18.]);

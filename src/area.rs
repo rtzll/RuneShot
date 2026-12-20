@@ -586,6 +586,62 @@ pub fn check_picker(app: rune::App<State>) {
 mod tests {
     use super::*;
     use rune::{Env, Runtime};
+
+    #[tear_pbt::test(runs = 80)]
+    fn moving_displays_changes_global_coordinates_but_not_local_pixels(
+        origin: (i16, i16),
+        start: [u8; 2],
+        extent: [u8; 2],
+        retina: bool,
+    ) {
+        let scale = if retina { 2 } else { 1 };
+        let moved = Screen {
+            origin: (origin.0.into(), origin.1.into()),
+            size: (48, 32),
+            scale: scale as f32,
+            ..screen()
+        };
+        let x = u32::from(start[0]) % 48;
+        let y = u32::from(start[1]) % 32;
+        let frame = Frame {
+            x,
+            y,
+            w: 1 + u32::from(extent[0]) % (48 - x),
+            h: 1 + u32::from(extent[1]) % (32 - y),
+        };
+        let area = Area {
+            screen: screen(),
+            frame,
+        }
+        .resolve(&[moved])
+        .unwrap();
+        assert_eq!(
+            area.flag(),
+            format!(
+                "-R{},{},{},{}",
+                moved.origin.0 + x as i32,
+                moved.origin.1 + y as i32,
+                frame.w,
+                frame.h
+            )
+        );
+        let image = image::RgbaImage::from_fn(48 * scale, 32 * scale, |x, y| {
+            image::Rgba([x as u8, y as u8, 0, 255])
+        });
+        let pixels = rune::Pixels::new();
+        pixels.set(image.width(), image.height(), image.into_raw());
+        let out = area.extract(&pixels).unwrap();
+        assert_eq!(out.dimensions(), (frame.w * scale, frame.h * scale));
+        for (i, j, p) in out.enumerate_pixels() {
+            assert_eq!(p.0, [(x * scale + i) as u8, (y * scale + j) as u8, 0, 255]);
+        }
+        let smaller = Screen {
+            size: (frame.right() - 1, 32),
+            ..moved
+        };
+        assert!(area.resolve(&[smaller]).is_none());
+    }
+
     fn screen() -> Screen {
         Screen {
             id: NativeDisplayId::MacOS(42),
