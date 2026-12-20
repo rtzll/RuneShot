@@ -88,12 +88,21 @@ struct Slot {
     limit: f32,
 }
 
+// A native drag can outlive its thumbnail. Keep both the payload and the
+// original selection until the destination reports the outcome.
+struct Transfer {
+    source: u64,
+    anchor: u64,
+    members: Vec<u64>,
+    files: Option<tempfile::TempDir>,
+}
+
 pub struct Preview {
     app: AppHandle<State>,
     cards: Vec<Card>,
     selected: Vec<u64>,
     layout: crate::combine::Layout,
-    dragging: Vec<u64>,
+    transfer: Option<Transfer>,
     repeat: Option<(u64, Slot)>,
     closing: Vec<u64>,
     pub auto_dismiss: bool,
@@ -108,7 +117,7 @@ impl Preview {
             cards: Vec::new(),
             selected: vec![],
             layout: Default::default(),
-            dragging: vec![],
+            transfer: None,
             repeat: None,
             closing: Vec::new(),
             auto_dismiss: false,
@@ -158,7 +167,7 @@ impl Preview {
 
     fn drag_item(&self, id: u64, size: (f32, f32)) -> Option<rune::DragItem> {
         let card = self.cards.iter().find(|c| c.id == id)?;
-        if !matches!(card.phase, Phase::Idle | Phase::Hover) {
+        if self.transfer.is_some() || !matches!(card.phase, Phase::Idle | Phase::Hover) {
             return None;
         }
         if self.selected.len() > 1 && self.selected.contains(&id) {
@@ -198,35 +207,48 @@ impl Preview {
     }
     fn start_drag(&mut self, id: u64, tx: &mut Tx) {
         self.look(id, false);
-        self.dragging = if self.selected.contains(&id) {
+        let Some(card) = self.cards.iter().find(|c| c.id == id) else {
+            return;
+        };
+        let members = if self.selected.contains(&id) {
             self.selected.clone()
         } else {
             vec![id]
         };
+        let anchor = self
+            .repeat
+            .filter(|(target, _)| *target == id)
+            .map_or(id, |(_, slot)| slot.anchor);
+        let files = card.drag.take_file();
         for card in &mut self.cards {
-            if self.dragging.contains(&card.id) {
+            if members.contains(&card.id) {
                 tx.animated();
                 card.set_phase(Phase::Dragging, None, tx);
             }
         }
+        self.transfer = Some(Transfer {
+            source: id,
+            anchor,
+            members,
+            files,
+        });
     }
 
     fn end_drag(&mut self, id: u64, outcome: DragOutcome, tx: &mut Tx) {
-        let Some(card) = self.card(id).filter(|card| card.phase == Phase::Dragging) else {
+        let Some(Transfer { members, files, .. }) = self.transfer.take_if(|t| t.source == id)
+        else {
             return;
         };
-        let file = card.drag.take_file();
-        let ids = std::mem::take(&mut self.dragging);
         if outcome == DragOutcome::Cancelled {
             tx.animated();
-            for member in ids {
+            for member in members {
                 self.reset(member, tx);
             }
             return;
         }
         self.app.update(move |s, tx| {
-            s.preview_dropped(id, file, tx);
-            for member in ids {
+            s.preview_dropped(id, files, tx);
+            for member in members {
                 if member != id {
                     s.preview_action(member, Action::Dismiss)
                 }
@@ -587,8 +609,13 @@ fn stack_view(s: &Preview, cx: &mut Cx<Preview>, width: f32, height: f32) -> El 
         group = group.child(tile.absolute(x, y));
         // A slot owns input and controls. The images can slide underneath them.
         let id = card.id;
+        let anchor = s
+            .transfer
+            .as_ref()
+            .filter(|t| t.source == id)
+            .map_or(slot.anchor, |t| t.anchor);
         let mut tools = el()
-            .key(format!("tools-{}", slot.anchor))
+            .key(format!("tools-{anchor}"))
             .paint_order(1)
             .absolute(x, y)
             .size(w, h)
@@ -642,6 +669,24 @@ fn stack_view(s: &Preview, cx: &mut Cx<Preview>, width: f32, height: f32) -> El 
         }
         group = group.child(tools);
         distance += h + GAP;
+    }
+    // Rune looks up on_drag_end by its original element path. If history
+    // evicts the source, retain just that path without a visible hit target.
+    if let Some(t) = &s.transfer
+        && !s.cards.iter().any(|card| card.id == t.source)
+    {
+        let id = t.source;
+        group = group.child(
+            el().key(format!("tools-{}", t.anchor))
+                .absolute(0., 0.)
+                .size(0., 0.)
+                .child(
+                    el().key("edit")
+                        .on_drag_end(move |p: &mut Preview, outcome, tx| {
+                            p.end_drag(id, outcome, tx)
+                        }),
+                ),
+        );
     }
     group
 }
@@ -854,6 +899,47 @@ pub fn tray(app: AppHandle<State>, auto_dismiss: bool) -> Option<Tray> {
 mod tests {
     use super::*;
     use rune::{AppSpec, Env, Runtime};
+
+    #[test]
+    fn cancelled_batch_survives_eviction_of_its_source() {
+        let mut rt = Runtime::new(sample(), preview, BOUNDS, Env::default());
+        let pictures = |last: u64| {
+            (last - crate::HISTORY as u64 + 1..=last)
+                .rev()
+                .map(|id| (id, solid(4, 4, id as u8)))
+                .collect()
+        };
+        let full = crate::HISTORY as u64;
+        rt.update(|p, tx| {
+            p.sync(pictures(full), tx);
+            for id in [1, 2] {
+                p.attach_png(id, vec![id as u8]);
+                p.toggle(id, tx);
+            }
+        });
+        rt.frame(0.);
+        let item = rt.state.drag_item(1, (120., 80.)).unwrap();
+        rt.update(|p, tx| {
+            p.start_drag(1, tx);
+            p.sync(pictures(full + 1), tx);
+        });
+        rt.frame(0.5);
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|e| e.key.as_deref() == Some("tools-1") && !e.exiting)
+        );
+        assert!(item.paths().iter().all(|p| p.exists()));
+        rt.update(|p, tx| {
+            p.end_drag(2, DragOutcome::Cancelled, tx);
+            assert!(p.transfer.is_some());
+            p.end_drag(1, DragOutcome::Cancelled, tx);
+            assert_eq!(p.selected, [2]);
+            assert_eq!(p.card(2).unwrap().phase, Phase::Idle);
+            assert!(p.drag_item(2, (120., 80.)).is_some());
+        });
+        assert!(item.paths().iter().all(|p| !p.exists()));
+    }
 
     fn sample() -> Preview {
         let app = App::new(AppSpec::new(
