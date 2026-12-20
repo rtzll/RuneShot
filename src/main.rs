@@ -7,6 +7,7 @@ mod drag;
 mod effects;
 mod icons;
 mod ocr;
+mod pin;
 #[cfg(target_os = "macos")]
 mod quick_look;
 mod selection;
@@ -69,6 +70,7 @@ struct State {
     tray: Option<rune::Tray>,
     preferences: Preferences,
     settings: Option<AppHandle<Settings>>,
+    pins: pin::Pins,
     next_id: u64,
     previews_visible: bool,
     focused: bool,
@@ -101,6 +103,7 @@ impl State {
             tray: None,
             preferences: Preferences::default(),
             settings: None,
+            pins: pin::Pins::default(),
             next_id: 0,
             previews_visible: false,
             focused: false,
@@ -479,7 +482,7 @@ impl State {
             .settings
             .as_ref()
             .is_some_and(|settings| settings.is_visible());
-        let settle = visible || settings_visible || self.previews_visible;
+        let settle = self.pins.hide() || visible || settings_visible || self.previews_visible;
         if let Some(settings) = &self.settings
             && settings_visible
         {
@@ -516,6 +519,7 @@ impl State {
                 capture::capture(mode)
             };
             app.update(move |s, _| {
+                s.pins.restore();
                 s.busy = None;
                 let window = s.app.as_ref().unwrap().clone();
                 match result {

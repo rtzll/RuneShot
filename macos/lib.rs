@@ -8,19 +8,19 @@ mod space {
     // SAFETY: desktop.m checks the calling thread, takes only a static function
     // pointer and scalar values, and calls back on the application thread.
     unsafe extern "C" {
-        safe fn rs_watch_space(callback: extern "C" fn(bool)) -> bool;
+        safe fn rs_watch_space(callback: extern "C" fn(bool, bool)) -> bool;
         safe fn rs_unwatch_space();
     }
 
-    type Listener = Rc<dyn Fn(bool)>;
+    type Listener = Rc<dyn Fn(bool, bool)>;
     thread_local! {
         static LISTENER: RefCell<Option<Listener>> = const { RefCell::new(None) };
     }
 
-    extern "C" fn space_changed(down: bool) {
+    extern "C" fn space_changed(down: bool, pin: bool) {
         let _ = std::panic::catch_unwind(|| {
             if let Some(callback) = LISTENER.with_borrow(Clone::clone) {
-                callback(down);
+                callback(down, pin);
             }
         });
     }
@@ -29,7 +29,7 @@ mod space {
     pub struct SpaceWatch(std::marker::PhantomData<Rc<()>>);
 
     impl SpaceWatch {
-        pub fn start(listener: impl Fn(bool) + 'static) -> Option<Self> {
+        pub fn start(listener: impl Fn(bool, bool) + 'static) -> Option<Self> {
             if !rs_watch_space(space_changed) {
                 return None;
             }
@@ -114,4 +114,12 @@ pub fn snapshot(display: u32, width: u32, height: u32) -> Option<Vec<u8>> {
     let mut rgba = vec![0; width as usize * height as usize * 4];
     // SAFETY: rs_snapshot synchronously copies exactly width*height*4 bytes on success.
     unsafe { rs_snapshot(display, width, height, rgba.as_mut_ptr()) }.then_some(rgba)
+}
+
+pub fn pointer() -> [f32; 2] {
+    unsafe extern "C" {
+        safe fn rs_pointer_x() -> f64;
+        safe fn rs_pointer_y() -> f64;
+    }
+    [rs_pointer_x() as f32, rs_pointer_y() as f32]
 }

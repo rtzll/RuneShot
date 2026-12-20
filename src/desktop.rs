@@ -495,7 +495,7 @@ fn stack_view(s: &Preview, cx: &mut Cx<Preview>, width: f32, height: f32) -> El 
             .child(
                 el().key("edit")
                     .role("button")
-                    .label("Hold Space to enlarge, click to edit or drag screenshot to another app")
+                    .label("Hold Space to enlarge, P to pin, click to edit or drag screenshot to another app")
                     .absolute(0., 0.)
                     .size(w, h)
                     .hit()

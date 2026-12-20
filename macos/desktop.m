@@ -1,12 +1,12 @@
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 
-// Rune's shortcuts report presses only. Register just Space for the duration
+// Rune's shortcuts report presses only. Register Space and P for the duration
 // of a hover so we also get release without monitoring anyone's typing.
-static EventHotKeyRef spaceKey;
+static EventHotKeyRef spaceKey, pinKey;
 static EventHandlerRef spaceHandler;
 static EventHotKeyID current;
-static void (*spaceChanged)(bool);
+static void (*spaceChanged)(bool, bool);
 
 static OSStatus handleSpace(EventHandlerCallRef next, EventRef event, void *data) {
     (void)next;
@@ -14,14 +14,18 @@ static OSStatus handleSpace(EventHandlerCallRef next, EventRef event, void *data
     EventHotKeyID key;
     if (GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID,
                           NULL, sizeof(key), NULL, &key) != noErr ||
-        key.signature != current.signature || key.id != current.id || !spaceKey) {
+        key.id != current.id || !spaceKey) {
         return eventNotHandledErr;
     }
-    spaceChanged(GetEventKind(event) == kEventHotKeyPressed);
+    if (key.signature == 'RnPn' && pinKey) {
+        if (GetEventKind(event) == kEventHotKeyPressed) spaceChanged(true, true);
+    } else if (key.signature == current.signature) {
+        spaceChanged(GetEventKind(event) == kEventHotKeyPressed, false);
+    } else return eventNotHandledErr;
     return noErr;
 }
 
-bool rs_watch_space(void (*callback)(bool)) {
+bool rs_watch_space(void (*callback)(bool, bool)) {
     if (!NSThread.isMainThread || spaceKey) return false;
     EventTargetRef target = GetApplicationEventTarget();
     EventTypeSpec events[] = {
@@ -33,13 +37,18 @@ bool rs_watch_space(void (*callback)(bool)) {
     current.signature = 'RnSh';
     current.id++;
     spaceChanged = callback;
-    return RegisterEventHotKey(kVK_Space, 0, current, target, kEventHotKeyExclusive, &spaceKey) == noErr;
+    if (RegisterEventHotKey(kVK_Space, 0, current, target, kEventHotKeyExclusive, &spaceKey) != noErr) return false;
+    EventHotKeyID pin = { 'RnPn', current.id };
+    RegisterEventHotKey(kVK_ANSI_P, 0, pin, target, kEventHotKeyExclusive, &pinKey);
+    return true;
 }
 
 void rs_unwatch_space(void) {
     if (!NSThread.isMainThread || !spaceKey) return;
     UnregisterEventHotKey(spaceKey);
     spaceKey = NULL;
+    if (pinKey) UnregisterEventHotKey(pinKey);
+    pinKey = NULL;
 }
 
 // Use the main signed bundle as its own login item. Reading status never
@@ -133,3 +142,6 @@ bool rs_snapshot(uint32_t display, uint32_t width, uint32_t height, void *out) {
     }
     return false;
 }
+
+double rs_pointer_x(void) { return NSEvent.mouseLocation.x; }
+double rs_pointer_y(void) { return NSMaxY(NSScreen.screens.firstObject.frame)-NSEvent.mouseLocation.y; }

@@ -49,14 +49,18 @@ impl QuickLook {
         }
     }
 
-    fn arm(&mut self, id: u64, image: Pixels) {
+    fn arm(&mut self, id: u64, image: Pixels, app: rune::AppHandle<State>) {
         if self.watch.as_ref().is_some_and(|(active, _)| *active == id) {
             return;
         }
         self.stop();
         let window = self.window.clone();
         let showing = self.showing.clone();
-        let watch = SpaceWatch::start(move |down| {
+        let watch = SpaceWatch::start(move |down, pin| {
+            if pin {
+                app.update(move |s, _| s.pin(id));
+                return;
+            }
             if showing.replace(down) == down {
                 return;
             }
@@ -94,7 +98,9 @@ impl State {
                 if let CardState::Ready(active, image) = &entry.preview
                     && *active == id
                 {
-                    look.arm(id, image.clone());
+                    if let Some(app) = self.app.clone() {
+                        look.arm(id, image.clone(), app);
+                    }
                     break;
                 }
             }
