@@ -2944,6 +2944,8 @@ dependencies = [
  "moxcms",
  "objc2-foundation 0.3.2",
  "rune",
+ "serde",
+ "serde_json",
  "tempfile",
  "tiny-skia",
 ]

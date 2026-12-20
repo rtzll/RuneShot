@@ -6,6 +6,22 @@ pub const EMPTY: &str = "No text found";
 const FAILURE: &str = "Couldn’t read text from this image.";
 
 pub fn recognize(png: &[u8]) -> Result<String, String> {
+    scan(png).map(|r| r.text)
+}
+
+#[derive(serde::Deserialize)]
+pub struct Reading {
+    pub text: String,
+    pub words: Vec<Word>,
+}
+#[derive(serde::Deserialize)]
+pub struct Word {
+    pub text: String,
+    pub line: usize,
+    pub rect: [f32; 4],
+}
+
+pub fn scan(png: &[u8]) -> Result<Reading, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let dir = exe.parent().ok_or(FAILURE)?;
     let mut command = if dir.ends_with("Contents/MacOS") {
@@ -26,11 +42,11 @@ pub fn recognize(png: &[u8]) -> Result<String, String> {
     if write.is_err() || !output.status.success() {
         return Err(FAILURE.into());
     }
-    let text = String::from_utf8(output.stdout).map_err(|_| FAILURE)?;
-    if text.trim().is_empty() {
+    let reading: Reading = serde_json::from_slice(&output.stdout).map_err(|_| FAILURE)?;
+    if reading.text.trim().is_empty() {
         return Err(EMPTY.into());
     }
-    Ok(text)
+    Ok(reading)
 }
 
 #[cfg(all(test, target_os = "macos"))]

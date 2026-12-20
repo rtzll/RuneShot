@@ -7,6 +7,7 @@ mod drag;
 mod effects;
 mod icons;
 mod label;
+mod live_text;
 mod ocr;
 mod pin;
 #[cfg(target_os = "macos")]
@@ -93,6 +94,8 @@ struct State {
     weight: usize,
     pending: Option<Mark>,
     selection: selection::Selection,
+    reading: Option<live_text::Selection>,
+    edit_generation: u64,
     viewport: viewport::Viewport,
     dropping: bool,
 }
@@ -127,6 +130,8 @@ impl State {
             weight: 1,
             pending: None,
             selection: selection::Selection::default(),
+            reading: None,
+            edit_generation: 0,
             viewport: Default::default(),
             dropping: false,
         }
@@ -188,6 +193,8 @@ impl State {
             self.viewport = Default::default()
         }
         if entry.doc.undo_depth() != before {
+            self.edit_generation = self.edit_generation.wrapping_add(1);
+            self.reading = None;
             let visible = entry.preview.id().is_some();
             entry.preview = CardState::Changed;
             if visible {
@@ -848,7 +855,11 @@ impl State {
 }
 
 fn keys(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.reading.is_some() && s.reading_key(&event.key, tx) {
+        return true;
+    }
     match &event.key {
+        Key::Text(t) if !s.home && t.eq_ignore_ascii_case("l") => s.read_words(),
         Key::Command('q') => tx.quit(),
         Key::Command('w') => tx.close_window(),
         Key::Command(',') => s.open_settings(),

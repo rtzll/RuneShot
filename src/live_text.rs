@@ -1,0 +1,149 @@
+//! Vision boxes are normalized to the flattened, cropped image, independent of zoom.
+use crate::{
+    Job, State,
+    ocr::{self, Word},
+};
+use rune::{Drag, El, Key, Phase, Shape, Tx};
+pub struct Selection {
+    pub words: Vec<Word>,
+    range: Option<(usize, usize)>,
+}
+impl Selection {
+    fn contains(&self, i: usize) -> bool {
+        self.range
+            .is_some_and(|(a, b)| (a.min(b)..=a.max(b)).contains(&i))
+    }
+    fn text(&self) -> String {
+        let mut line = None;
+        let mut s = String::new();
+        for (i, w) in self.words.iter().enumerate() {
+            if self.contains(i) {
+                if let Some(last) = line {
+                    s.push(if w.line == last { ' ' } else { '\n' })
+                }
+                s.push_str(&w.text);
+                line = Some(w.line);
+            }
+        }
+        s
+    }
+    pub fn overlay(&self, w: f32, h: f32) -> El {
+        let mut shape = Shape::new();
+        for (i, word) in self.words.iter().enumerate() {
+            let [x, y, a, b] = word.rect;
+            let selected = self.contains(i);
+            let ink = crate::document::color(0x5badff);
+            shape = shape.rounded_rect(
+                if selected {
+                    [x * w, y * h, a * w, b * h]
+                } else {
+                    [x * w, (y + b) * h, a * w, 1.5]
+                },
+                2.,
+                ink.alpha(if selected { 0.46 } else { 0.75 }),
+            );
+        }
+        rune::canvas(shape).absolute(0., 0.).size(w, h)
+    }
+    pub fn drag(&mut self, d: &Drag) {
+        if d.cancelled() {
+            self.range = None;
+            return;
+        }
+        let distance = |word: &Word| {
+            let [x, y, w, h] = word.rect;
+            (d.x - d.x.clamp(x * d.w, (x + w) * d.w)).hypot(d.y - d.y.clamp(y * d.h, (y + h) * d.h))
+        };
+        let Some((i, _)) = self
+            .words
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b)))
+        else {
+            return;
+        };
+        let start = if d.phase == Phase::Down {
+            i
+        } else {
+            self.range.map_or(i, |r| r.0)
+        };
+        self.range = Some((start, i))
+    }
+}
+impl State {
+    pub fn read_words(&mut self) {
+        if self.home || self.busy.is_some() {
+            return;
+        }
+        let Some(app) = self.app.clone() else { return };
+        self.clear_selection();
+        let token = self.edit_generation;
+        let doc = self.current().clone();
+        self.busy = Some(Job::Text);
+        std::thread::spawn(move || {
+            let result = doc.png().and_then(|png| ocr::scan(&png));
+            app.update(move |s, _| {
+                s.busy = None;
+                if token == s.edit_generation && !s.home {
+                    match result {
+                        Ok(r) if !r.words.is_empty() => {
+                            s.reading = Some(Selection {
+                                words: r.words,
+                                range: None,
+                            });
+                            s.status = "Drag over words · ⌘C to copy · Esc to finish".into()
+                        }
+                        Ok(_) => s.status = ocr::EMPTY.into(),
+                        Err(e) => s.status = e,
+                    }
+                }
+                s.run_next_export()
+            })
+        });
+    }
+    pub fn reading_key(&mut self, key: &Key, tx: &mut Tx) -> bool {
+        let Some(r) = &mut self.reading else {
+            return false;
+        };
+        match key {
+            Key::Command('c') => {
+                let text = r.text();
+                if !text.is_empty() {
+                    tx.copy_then(text, |s: &mut State, res, _| {
+                        s.status = res
+                            .map(|_| "Text copied · Esc to finish".into())
+                            .unwrap_or_else(|e| e.to_string())
+                    })
+                }
+            }
+            Key::Command('a') => r.range = Some((0, r.words.len().saturating_sub(1))),
+            Key::Escape => {
+                self.clear_selection();
+                self.status.clear()
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reverse_selection_preserves_line_breaks() {
+        let r = Selection {
+            words: ["one", "two", "three", "four"]
+                .into_iter()
+                .enumerate()
+                .map(|(i, w)| Word {
+                    text: w.into(),
+                    line: i / 2,
+                    rect: [0.; 4],
+                })
+                .collect(),
+            range: Some((3, 1)),
+        };
+        assert_eq!(r.text(), "two\nthree four");
+    }
+}

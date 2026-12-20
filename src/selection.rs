@@ -154,6 +154,8 @@ impl State {
     }
 
     pub fn clear_selection(&mut self) {
+        self.edit_generation = self.edit_generation.wrapping_add(1);
+        self.reading = None;
         self.pending = None;
         self.selection = Selection::default();
     }

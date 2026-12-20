@@ -154,10 +154,16 @@ fn top(s: &State, inset: f32, w: f32) -> El {
     .child(
         button("copy-text", "Copy text")
             .size(30., 29.)
-            .help("Copy text from image  ⇧⌘C")
+            .help("Copy text  ⇧⌘C · Option-click to select words  L")
             .child(export_icon(&COPY_TEXT, confirmed == Some(Job::Text), 17.))
             .opacity(if s.busy == Some(Job::Text) { 0.62 } else { 1. })
-            .on_press(State::copy_text),
+            .on_press_tx(|s: &mut State, tx| {
+                if tx.mods().alt {
+                    s.read_words()
+                } else {
+                    s.copy_text()
+                }
+            }),
     )
     .child(
         button("save", if saved { "Saved" } else { "Save as PNG" })
@@ -571,7 +577,12 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
         .children(blocks)
         .child(canvas(shape).size(pw, ph).absolute(0., 0.))
         .children(marks().filter_map(|m| m.label_view(f, scale)))
-        .cursor(s.selection.cursor())
+        .children(s.reading.as_ref().map(|r| r.overlay(pw, ph)))
+        .cursor(if s.reading.is_some() {
+            Cursor::Text
+        } else {
+            s.selection.cursor()
+        })
         .on_pointer_move_local(State::hover_region)
         .on_hover_change(|s: &mut State, over, _| {
             if !over {
@@ -579,6 +590,10 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
             }
         })
         .on_drag(move |s: &mut State, d, tx| {
+            if let Some(r) = &mut s.reading {
+                r.drag(d);
+                return;
+            }
             if d.clicks == 2 && !d.cancelled() && d.phase == Phase::Up && d.dx.hypot(d.dy) < 4. {
                 s.clear_selection();
                 let zoom = if s.viewport.zoom == 1. {
