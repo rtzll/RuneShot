@@ -22,16 +22,6 @@ impl Mode {
             Self::Screen => "Screen",
         }
     }
-    pub fn shortcut(self) -> &'static str {
-        match self {
-            Self::Area => "⌃⇧4",
-            Self::Precision => "⌃⇧8",
-            Self::Region(_) => "⌃⇧7",
-            Self::Text => "⌃⇧6",
-            Self::Window => "⌃⇧5",
-            Self::Screen => "⌃⇧3",
-        }
-    }
     fn flags(self) -> &'static [&'static str] {
         match self {
             Self::Area | Self::Precision | Self::Text => &["-i", "-s"],

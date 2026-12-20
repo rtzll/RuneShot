@@ -1,5 +1,5 @@
 use crate::settings::Corner;
-use crate::{State, capture::Mode, document::color, drag, icons, ui};
+use crate::{State, document::color, drag, icons, ui};
 use rune::{
     Align, App, AppHandle, Availability, Color, Cursor, Curve, Cx, DisplayTarget, DragOutcome,
     Easing, El, Icon, OverlayHandle, OverlayInput, OverlayOptions, OverlaySpec, Pixels, ScreenEdge,
@@ -793,41 +793,43 @@ fn toggle_auto_dismiss(s: &mut State, _: &mut Tx) {
     s.change_preferences(prefs);
 }
 
-pub fn menu(auto_dismiss: bool, has_cards: bool, has_area: bool) -> Vec<TrayItem> {
-    vec![
-        TrayItem::action("area", "Capture Area      ⌃⇧4"),
-        TrayItem::action("precision", "Adjustable Area      ⌃⇧8"),
-        TrayItem::action("repeat", "Repeat Last Area      ⌃⇧7").enabled(has_area),
-        TrayItem::action("text", "Copy Text from Area      ⌃⇧6"),
-        TrayItem::action("window", "Capture Window      ⌃⇧5"),
-        TrayItem::action("scroll", "Scrolling Capture      ⌃⇧0"),
-        TrayItem::action("screen", "Capture Main Screen      ⌃⇧3"),
+pub fn menu(
+    keys: &crate::shortcuts::Bindings,
+    auto_dismiss: bool,
+    has_cards: bool,
+    has_area: bool,
+) -> Vec<TrayItem> {
+    let mut items: Vec<_> = crate::shortcuts::COMMANDS
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            TrayItem::action(c.id, format!("{}      {}", c.title, keys.label(i)))
+                .enabled(c.id != "repeat" || has_area)
+        })
+        .collect();
+    items.extend([
         TrayItem::Separator,
-        TrayItem::action("restore", "Restore Last Preview      ⌃⇧9"),
         TrayItem::action("dismiss", "Dismiss All Previews").enabled(has_cards),
         TrayItem::check("auto-dismiss", "Auto-Dismiss Previews", auto_dismiss),
         TrayItem::Separator,
         TrayItem::action("open", "Open RuneShot"),
         TrayItem::action("settings", "Settings…      ⌘,"),
         TrayItem::action("quit", "Quit RuneShot"),
-    ]
+    ]);
+    items
 }
 
 pub fn tray(app: AppHandle<State>, auto_dismiss: bool) -> Option<Tray> {
     let spec = TraySpec::new("local.runeshot.app", "RuneShot", tray_icon())
         .tooltip("Open RuneShot · Right-click to capture")
-        .menu(menu(auto_dismiss, false, false));
+        .menu(menu(&Default::default(), auto_dismiss, false, false));
     Tray::new(spec, move |event| match event {
         TrayEvent::Activate { .. } => app.open(),
         TrayEvent::Menu(id) => match id.as_str() {
-            "repeat" => app.update(|s, _| s.repeat_area()),
-            "precision" => app.update(|s, _| s.capture(Mode::Precision)),
-            "area" => app.update(|s, _| s.capture(Mode::Area)),
-            "text" => app.update(|s, _| s.capture(Mode::Text)),
-            "window" => app.update(|s, _| s.capture(Mode::Window)),
-            "scroll" => app.update(|s, _| s.scroll_capture()),
-            "screen" => app.update(|s, _| s.capture(Mode::Screen)),
-            "restore" => app.update(|s, _| s.restore_last()),
+            key if crate::shortcuts::command(key).is_some() => {
+                let run = crate::shortcuts::command(key).unwrap().run;
+                app.update(move |s, _| run(s))
+            }
             "dismiss" => app.update(|s, _| s.dismiss_all()),
             "auto-dismiss" => app.update(toggle_auto_dismiss),
             "open" => app.open(),
@@ -991,7 +993,7 @@ mod tests {
     fn menu_checkmark_and_dismiss_availability_follow_the_stack() {
         for enabled in [true, false] {
             for active in [true, false] {
-                let items = menu(enabled, active, active);
+                let items = menu(&Default::default(), enabled, active, active);
                 assert!(items.contains(
                     &TrayItem::action("repeat", "Repeat Last Area      ⌃⇧7").enabled(active)
                 ));

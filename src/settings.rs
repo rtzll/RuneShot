@@ -124,7 +124,11 @@ impl Preferences {
 
 #[derive(Default)]
 pub struct Settings {
-    owner: Option<AppHandle<State>>,
+    pub(crate) bindings: crate::shortcuts::Bindings,
+    pub(crate) recording: Option<usize>,
+    pub(crate) shortcut_error: Option<String>,
+    pub(crate) shortcuts_open: bool,
+    pub(crate) owner: Option<AppHandle<State>>,
     pub prefs: Preferences,
     error: Option<String>,
     login: LoginItem,
@@ -206,7 +210,7 @@ impl Settings {
     }
 }
 
-const SIZE: (f32, f32) = (440., 365.);
+const SIZE: (f32, f32) = (440., 408.);
 const TITLE: f32 = 44.;
 
 pub fn attach(app: &mut App<State>, prefs: Preferences) -> AppHandle<Settings> {
@@ -363,6 +367,9 @@ fn login_row(s: &Settings) -> El {
 }
 
 fn view(s: &Settings, _: &mut Cx<Settings>) -> El {
+    if s.shortcuts_open {
+        return crate::shortcuts::view(s);
+    }
     let prefs = &s.prefs;
     let section = |name, hint| col().gap(4.).child(label(name)).child(note(hint));
     let position = row()
@@ -462,7 +469,15 @@ fn view(s: &Settings, _: &mut Cx<Settings>) -> El {
                 .child(line())
                 .child(saving)
                 .child(line())
-                .child(login_row(s)),
+                .child(login_row(s))
+                .child(line())
+                .child(
+                    ui::button("shortcuts", "Keyboard shortcuts")
+                        .w_full()
+                        .h(42.)
+                        .child(label("Keyboard shortcuts…"))
+                        .on_press(|s: &mut Settings| s.shortcuts_open = true),
+                ),
         )
 }
 

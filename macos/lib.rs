@@ -157,3 +157,14 @@ pub fn line(
     let mut buffer = vec![0; (width * height * 4) as usize];
     (render(buffer.as_mut_ptr(), buffer.len()) == width).then_some((width, buffer))
 }
+
+pub fn store_string(key: &str, value: &str) {
+    use objc2_foundation::{NSString, NSUserDefaults};
+    let value = NSString::from_str(value);
+    // SAFETY: NSString is a property-list object. Both strings remain
+    // valid for the duration of the call and defaults copies the value.
+    unsafe {
+        NSUserDefaults::standardUserDefaults()
+            .setObject_forKey(Some(&value), &NSString::from_str(key))
+    }
+}

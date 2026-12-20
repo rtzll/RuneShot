@@ -176,7 +176,7 @@ fn top(s: &State, inset: f32, w: f32) -> El {
     .child(copy)
 }
 
-fn capture_button(mode: Mode, glyph: &'static Icon, title: &'static str) -> El {
+fn capture_button(s: &State, mode: Mode, glyph: &'static Icon, title: &'static str) -> El {
     let primary = mode == Mode::Area;
     let desc = if mode == Mode::Screen {
         "Capture the main display"
@@ -196,7 +196,16 @@ fn capture_button(mode: Mode, glyph: &'static Icon, title: &'static str) -> El {
         .child(icon(glyph, 17.).color(color(if primary { ACCENT } else { 0xdadade })))
         .child(type_(title, 13., 490., WHITE))
         .child(spacer())
-        .child(type_(mode.shortcut(), 12., 460., 0xc2c2cb))
+        .child(type_(
+            s.shortcuts.label(match mode {
+                Mode::Area => 0,
+                Mode::Window => 4,
+                _ => 6,
+            }),
+            12.,
+            460.,
+            0xc2c2cb,
+        ))
 }
 
 pub fn marquee(w: f32, h: f32, rect: [f32; 4], size: (u32, u32)) -> El {
@@ -320,9 +329,9 @@ fn home(s: &State, w: f32, h: f32) -> El {
     let modes = row()
         .w_full()
         .gap(9.)
-        .child(capture_button(Mode::Area, &AREA, "Capture area"))
-        .child(capture_button(Mode::Window, &WINDOW, "Window"))
-        .child(capture_button(Mode::Screen, &SCREEN, "Full screen"));
+        .child(capture_button(s, Mode::Area, &AREA, "Capture area"))
+        .child(capture_button(s, Mode::Window, &WINDOW, "Window"))
+        .child(capture_button(s, Mode::Screen, &SCREEN, "Full screen"));
     let mut bottom = row().w_full().h(46.).center_y().gap(8.);
     if let Some(message) = feedback(s) {
         bottom = bottom.child(message)

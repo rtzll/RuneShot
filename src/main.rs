@@ -16,6 +16,7 @@ mod quick_look;
 mod scroll;
 mod selection;
 mod settings;
+mod shortcuts;
 mod ui;
 mod viewport;
 
@@ -74,6 +75,7 @@ struct State {
     #[cfg(target_os = "macos")]
     look: Option<quick_look::QuickLook>,
     tray: Option<rune::Tray>,
+    shortcuts: shortcuts::Bindings,
     preferences: Preferences,
     settings: Option<AppHandle<Settings>>,
     scrolling: Option<scroll::Session>,
@@ -112,6 +114,7 @@ impl State {
             #[cfg(target_os = "macos")]
             look: None,
             tray: None,
+            shortcuts: Default::default(),
             preferences: Preferences::default(),
             settings: None,
             scrolling: None,
@@ -379,6 +382,7 @@ impl State {
                 .iter()
                 .any(|entry| entry.preview.id().is_some());
             tray.set_menu(desktop::menu(
+                &self.shortcuts,
                 self.preferences.auto_dismiss,
                 has_cards,
                 self.last_area.is_some(),
@@ -962,15 +966,7 @@ fn main() {
             s.focused = false;
             s.return_edits();
             s.update_visibility();
-        })
-        .global_shortcut("ctrl+shift+0", |s, _| s.scroll_capture())
-        .global_shortcut("ctrl+shift+9", |s, _| s.restore_last())
-        .global_shortcut("ctrl+shift+8", |s, _| s.capture(Mode::Precision))
-        .global_shortcut("ctrl+shift+7", |s, _| s.repeat_area())
-        .global_shortcut("ctrl+shift+4", |s, _| s.capture(Mode::Area))
-        .global_shortcut("ctrl+shift+6", |s, _| s.capture(Mode::Text))
-        .global_shortcut("ctrl+shift+5", |s, _| s.capture(Mode::Window))
-        .global_shortcut("ctrl+shift+3", |s, _| s.capture(Mode::Screen));
+        });
     let display_owner = app.handle();
     app = app.on_displays(move |_, _| {
         display_owner.update(|s, _| {
@@ -995,9 +991,8 @@ fn main() {
     let look = quick_look::QuickLook::attach(&mut app);
     let handle = app.handle();
     app.handle().update(move |s, _| {
-        if !handle.take_shortcut_errors().is_empty() {
-            s.status = "Some shortcuts are in use. Capture buttons are still available.".into();
-            handle.open();
+        if !rune::is_headless() {
+            s.install_shortcuts(&handle);
         }
         s.app = Some(handle);
         s.preview = Some(preview);
@@ -1007,6 +1002,7 @@ fn main() {
         }
         s.tray = tray;
         s.settings = Some(settings);
+        s.sync_bindings(None);
         s.apply_preferences(prefs);
         #[cfg(debug_assertions)]
         if std::env::args().any(|arg| arg == "--preview-sample") {
