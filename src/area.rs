@@ -222,7 +222,8 @@ fn loupe(image: &rune::Pixels, p: Point, size: Point) -> El {
         }
         sample.set(15, 15, data);
     });
-    el().absolute(x, y)
+    el().key("pixel-loupe")
+        .absolute(x, y)
         .size(90., 90.)
         .paint_order(5)
         .radius(15.)
@@ -252,6 +253,7 @@ fn toolbar(w: f32, h: f32, r: Frame) -> El {
         h - 54.
     };
     rune::row()
+        .key("picker-actions")
         .absolute(x, y)
         .size(142., 40.)
         .radius(13.)
@@ -312,15 +314,18 @@ fn picker(s: &Picker, w: f32, h: f32) -> El {
     if let Some(rect) = s.rect {
         let Frame { x, y, w: a, h: b } = rect;
         let scale = s.screen.scale;
-        root = root.child(ui::marquee(
-            w,
-            h,
-            [x as f32, y as f32, a as f32, b as f32],
-            (
-                (a as f32 * scale).round() as u32,
-                (b as f32 * scale).round() as u32,
-            ),
-        ));
+        root = root.child(
+            ui::marquee(
+                w,
+                h,
+                [x as f32, y as f32, a as f32, b as f32],
+                (
+                    (a as f32 * scale).round() as u32,
+                    (b as f32 * scale).round() as u32,
+                ),
+            )
+            .key("selected-area"),
+        );
         if s.precision && s.start.is_none() {
             root = root.child(toolbar(w, h, rect));
         }
