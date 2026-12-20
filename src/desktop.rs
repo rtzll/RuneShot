@@ -89,6 +89,8 @@ struct Slot {
 pub struct Preview {
     app: AppHandle<State>,
     cards: Vec<Card>,
+    selected: Vec<u64>,
+    dragging: Vec<u64>,
     repeat: Option<(u64, Slot)>,
     closing: Vec<u64>,
     pub auto_dismiss: bool,
@@ -101,6 +103,8 @@ impl Preview {
         Self {
             app,
             cards: Vec::new(),
+            selected: vec![],
+            dragging: vec![],
             repeat: None,
             closing: Vec::new(),
             auto_dismiss: false,
@@ -133,6 +137,8 @@ impl Preview {
                 }
             })
             .collect();
+        self.selected
+            .retain(|id| self.cards.iter().any(|c| c.id == *id));
         if let Some((id, slot)) = self.repeat
             && self.cards.get(slot.index).map(|card| card.id) != Some(id)
         {
@@ -151,6 +157,19 @@ impl Preview {
         if !matches!(card.phase, Phase::Idle | Phase::Hover) {
             return None;
         }
+        if self.selected.len() > 1 && self.selected.contains(&id) {
+            let batch = self
+                .selected
+                .iter()
+                .map(|id| {
+                    self.cards
+                        .iter()
+                        .find(|c| c.id == *id && matches!(c.phase, Phase::Idle | Phase::Hover))
+                        .map(|c| &c.drag)
+                })
+                .collect::<Option<Vec<_>>>()?;
+            return card.drag.batch(&batch, &card.image, size, CORNER);
+        }
         card.drag.item(&card.image, size, CORNER)
     }
 
@@ -161,11 +180,30 @@ impl Preview {
         let _ = (id, inside);
     }
 
+    fn toggle(&mut self, id: u64, tx: &mut Tx) {
+        if let Some(i) = self.selected.iter().position(|v| *v == id) {
+            self.selected.remove(i);
+            self.reset(id, tx);
+        } else if let Some(card) = self.card(id)
+            && matches!(card.phase, Phase::Idle | Phase::Hover)
+        {
+            card.deadline = None;
+            self.selected.push(id);
+        }
+        tx.animated();
+    }
     fn start_drag(&mut self, id: u64, tx: &mut Tx) {
         self.look(id, false);
-        if let Some(card) = self.card(id) {
-            tx.animated();
-            card.set_phase(Phase::Dragging, None, tx);
+        self.dragging = if self.selected.contains(&id) {
+            self.selected.clone()
+        } else {
+            vec![id]
+        };
+        for card in &mut self.cards {
+            if self.dragging.contains(&card.id) {
+                tx.animated();
+                card.set_phase(Phase::Dragging, None, tx);
+            }
         }
     }
 
@@ -174,13 +212,22 @@ impl Preview {
             return;
         };
         let file = card.drag.take_file();
+        let ids = std::mem::take(&mut self.dragging);
         if outcome == DragOutcome::Cancelled {
             tx.animated();
-            self.reset(id, tx);
+            for member in ids {
+                self.reset(member, tx);
+            }
             return;
         }
-        self.app
-            .update(move |s, tx| s.preview_dropped(id, file, tx));
+        self.app.update(move |s, tx| {
+            s.preview_dropped(id, file, tx);
+            for member in ids {
+                if member != id {
+                    s.preview_action(member, Action::Dismiss)
+                }
+            }
+        });
     }
 
     fn release_slot(&mut self, tx: &mut Tx) {
@@ -298,6 +345,10 @@ impl Preview {
             let Some(deadline) = card.deadline else {
                 continue;
             };
+            if card.phase == Phase::Idle && self.selected.contains(&card.id) {
+                card.deadline = None;
+                continue;
+            }
             if deadline > now {
                 tx.wake_after(deadline - now);
                 continue;
@@ -503,7 +554,7 @@ fn stack_view(s: &Preview, cx: &mut Cx<Preview>, width: f32, height: f32) -> El 
                     .drag_out(move |p: &Preview| p.drag_item(id, (w, h)))
                     .on_drag_start(move |p: &mut Preview, tx| p.start_drag(id, tx))
                     .on_drag_end(move |p: &mut Preview, outcome, tx| p.end_drag(id, outcome, tx))
-                    .on_press_tx(move |s: &mut Preview, tx| s.dispatch(id, Action::Edit, tx)),
+                    .on_press_tx(move |s: &mut Preview, tx| if tx.mods().cmd{s.toggle(id,tx)}else{s.dispatch(id, Action::Edit, tx)}),
             );
         if card.phase != Phase::Dragging
             && (pinned.is_some() || matches!(card.phase, Phase::Hover | Phase::Pending(_)))
@@ -615,7 +666,21 @@ fn card_view(
         group = group.child(notice.child(text(message).font(TextStyle::new(12., 500.)).color(ink)));
     }
     let rim = el().absolute(0., 0.).size(w, h).radius(CORNER);
-    let rim = if contrast {
+    let rim = if let Some(i) = stack.selected.iter().position(|v| *v == id) {
+        group = group.child(
+            el().absolute(w - 28., 6.)
+                .size(22., 22.)
+                .radius(11.)
+                .center()
+                .fill(color(ui::ACCENT))
+                .child(
+                    text((i + 1).to_string())
+                        .color(color(ui::DARK))
+                        .font(TextStyle::new(12., 650.)),
+                ),
+        );
+        rim.border(2., color(ui::ACCENT))
+    } else if contrast {
         rim.border(1., ink)
     } else {
         rim.border_gradient(0.75, Color::WHITE.alpha(0.46), Color::WHITE.alpha(0.19))
@@ -1122,6 +1187,47 @@ mod tests {
         }
     }
 
+    #[test]
+    fn cancelled_batch_preserves_selection_and_releases_files() {
+        let mut rt = Runtime::new(sample(), preview, BOUNDS, Env::default());
+        rt.update(|p, tx| {
+            p.sync(
+                vec![
+                    (1, solid(10, 10, 1)),
+                    (2, solid(4, 4, 2)),
+                    (3, solid(4, 4, 3)),
+                ],
+                tx,
+            );
+            for id in [2, 1] {
+                p.attach_png(id, vec![1]);
+                p.toggle(id, tx)
+            }
+            let item = p.drag_item(2, (120., 80.)).unwrap();
+            p.start_drag(2, tx);
+            assert_eq!(p.cards[2].phase, Phase::Idle);
+            p.end_drag(2, DragOutcome::Cancelled, tx);
+            assert_eq!(p.selected, [2, 1]);
+            assert!(p.cards.iter().all(|c| c.phase == Phase::Idle));
+            assert!(item.paths().iter().all(|p| !p.exists()));
+        });
+    }
+    #[test]
+    fn selected_drag_exports_separate_files_in_selection_order() {
+        let mut s = sample();
+        let mut card = Card::new(42, solid(4, 4, 255));
+        card.drag.png = vec![42];
+        s.cards[0].drag.png = vec![10];
+        s.selected = vec![42, s.cards[0].id];
+        s.cards.push(card);
+        let item = s.drag_item(42, (120., 80.)).unwrap();
+        assert_eq!(item.paths().len(), 2);
+        for (p, value) in item.paths().iter().zip([42, 10]) {
+            assert_eq!(std::fs::read(p).unwrap(), vec![value]);
+        }
+        drop(s.card(42).unwrap().drag.take_file());
+        assert!(!item.paths()[0].exists());
+    }
     #[test]
     fn cancelling_a_drag_cleans_up_and_rearms_only_its_own_card() {
         let mut rt = Runtime::new(sample(), preview, BOUNDS, Env::default());

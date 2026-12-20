@@ -38,6 +38,35 @@ impl Source {
         Some(item)
     }
 
+    pub fn batch(
+        &self,
+        images: &[&Source],
+        image: &Pixels,
+        size: (f32, f32),
+        radius: f32,
+    ) -> Option<DragItem> {
+        let dir = tempfile::Builder::new()
+            .prefix("runeshot-drop-")
+            .permissions(fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .ok()?;
+        let mut item = DragItem::new();
+        let name = Document::filename();
+        for (i, source) in images.iter().enumerate() {
+            if source.png.is_empty() {
+                return None;
+            }
+            let path = dir.path().join(format!("{:02} {name}", i + 1));
+            fs::write(&path, &source.png).ok()?;
+            item = item.file(path);
+        }
+        if let Some(thumbnail) = thumbnail(image, size, radius) {
+            item = item.image(thumbnail.over_element());
+        }
+        self.file.set(Some(dir));
+        Some(item)
+    }
+
     pub fn take_file(&self) -> Option<TempDir> {
         self.file.take()
     }
