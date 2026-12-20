@@ -129,6 +129,51 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tear_pbt::test(runs = 48)]
+    fn layout_keeps_every_input_pixel_once(
+        count: u8,
+        sizes: [[u8; 2]; crate::HISTORY],
+        mode: u8,
+        gap: u8,
+        bg: u8,
+    ) {
+        let n = 2 + usize::from(count) % (crate::HISTORY - 1);
+        let palette = |i: usize| Rgba([i as u8, 77, 123, 255]);
+        let docs: Vec<_> = sizes[..n]
+            .iter()
+            .enumerate()
+            .map(|(i, [w, h])| {
+                let img =
+                    RgbaImage::from_pixel(1 + u32::from(w % 23), 1 + u32::from(h % 19), palette(i));
+                Document::from_image(img, "Sample")
+            })
+            .collect();
+        let layout = Layout {
+            flow: [Flow::Horizontal, Flow::Vertical, Flow::Grid][usize::from(mode % 3)],
+            gap: u32::from(gap % 5) * 8,
+            background: usize::from(bg % 3),
+        };
+        let out = layout.compose(&docs).unwrap().render().unwrap();
+        let mut previous = None;
+        for (i, d) in docs.iter().enumerate() {
+            let (w, h) = d.source.size();
+            let mut matching = out.enumerate_pixels().filter(|(_, _, p)| **p == palette(i));
+            let (x, y, _) = matching.next().expect("missing capture");
+            assert_eq!(1 + matching.count(), (w * h) as usize);
+            assert_eq!(out[(x + w - 1, y + h - 1)], palette(i));
+            if let Some((l, t)) = previous {
+                match layout.flow {
+                    Flow::Horizontal => assert!(x > l),
+                    Flow::Vertical => assert!(y > t),
+                    Flow::Grid if i % 2 == 0 => assert!(y > t),
+                    Flow::Grid => assert!(x > l),
+                }
+            }
+            previous = Some((x, y));
+        }
+    }
+
     #[test]
     fn arrangement_preserves_order_spacing_and_empty_cells() {
         let docs: Vec<_> = (1..=3)

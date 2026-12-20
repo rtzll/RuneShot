@@ -161,6 +161,34 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tear_pbt::test(runs = 48)]
+    fn ocr_order_and_drag_direction_do_not_change_the_selected_text(order: [u8; 9], ends: [u8; 2]) {
+        let mut indices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+        indices.sort_by_key(|&i| order[i]);
+        let words = indices
+            .into_iter()
+            .map(|i| Word {
+                text: i.to_string(),
+                line: i,
+                rect: [(i % 3) as f32 * 0.25, (i / 3) as f32 * 0.15, 0.12, 0.06],
+            })
+            .collect();
+        let mut selection = Selection::from_words(words);
+        let [a, b] = ends.map(|x| usize::from(x % 9));
+        let mut expected = String::new();
+        for i in a.min(b)..=a.max(b) {
+            if !expected.is_empty() {
+                expected.push(if i % 3 == 0 { '\n' } else { ' ' });
+            }
+            expected.push_str(&i.to_string());
+        }
+        for range in [(a, b), (b, a)] {
+            selection.range = Some(range);
+            assert_eq!(selection.text(), expected);
+        }
+    }
+
     #[test]
     fn column_order_does_not_leak_intervening_words() {
         let word = |text: &str, x, y| Word {

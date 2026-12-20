@@ -272,6 +272,39 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tear_pbt::test(runs = 28)]
+    fn stitches_a_whole_page_with_repeated_and_uneven_steps(steps: [u8; 4], bands: [u8; 2]) {
+        let top = u32::from(bands[0] % 9);
+        let bottom = u32::from(bands[1] % 9);
+        let page = |height: u32, offset: u32| {
+            RgbaImage::from_fn(20, height, |x, y| {
+                if y < top {
+                    return image::Rgba([90, 10, 5, 255]);
+                }
+                if y >= height - bottom {
+                    return image::Rgba([4, 3, 111, 255]);
+                }
+                let row = y + offset;
+                image::Rgba([
+                    (row * 47 + x * 13) as u8,
+                    (row * row + 13 * x) as u8,
+                    (row * 7) as u8,
+                    255,
+                ])
+            })
+        };
+        let mut stitch = Stitch::new(page(80, 0));
+        let mut moved = 0;
+        for dy in steps {
+            moved += u32::from(dy % 37);
+            let next = page(80, moved);
+            assert!(stitch.append(next.clone()).unwrap());
+            assert!(stitch.append(next).unwrap());
+            assert_eq!(stitch.output, page(80 + moved, 0));
+        }
+    }
+
     fn frame(dy: u32) -> RgbaImage {
         RgbaImage::from_fn(160, 240, |x, y| {
             let y = if (20..225).contains(&y) { y + dy } else { y };
