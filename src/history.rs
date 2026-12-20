@@ -185,6 +185,33 @@ impl State {
 }
 #[cfg(test)]
 mod tests {
+    #[tear_pbt::test(runs = 32)]
+    fn pruning_preserves_newest_live_captures_only(ages: [u8; 12], window: u8) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let days = [0, 1, 7, 30][usize::from(window % 4)];
+        let at = 100 * DAY;
+        let mut valid = vec![];
+        for (i, age) in ages.into_iter().enumerate() {
+            let elapsed = u128::from(age % 36) * DAY + i as u128;
+            let id = at - elapsed;
+            fs::write(root.join(format!("shot-{id}.png")), []).unwrap();
+            if elapsed < days as u128 * DAY {
+                valid.push(id);
+            }
+        }
+        let other = root.join("other.png");
+        fs::write(&other, b"keep").unwrap();
+        valid.sort_unstable();
+        let expected: Vec<_> = valid.into_iter().rev().take(HISTORY).collect();
+        for _ in 0..2 {
+            let kept = prune(root, days, at).unwrap();
+            assert_eq!(kept.iter().map(|(id, _)| *id).collect::<Vec<_>>(), expected);
+            assert_eq!(fs::read_dir(root).unwrap().count(), expected.len() + 1);
+            assert_eq!(fs::read(&other).unwrap(), b"keep");
+        }
+    }
+
     use super::*;
     #[test]
     fn flush_writes_only_the_latest_flattened_edit_for_each_capture() {

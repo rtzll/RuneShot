@@ -119,6 +119,10 @@ struct State {
 
 impl State {
     fn new() -> Self {
+        Self::with_sample(Document::decode(SAMPLE, "Sample").expect("bundled sample"))
+    }
+
+    fn with_sample(sample: Document) -> Self {
         Self {
             app: None,
             preview: None,
@@ -135,7 +139,7 @@ impl State {
             focused: false,
             queued_exports: VecDeque::new(),
             dropped_files: drag::DroppedFiles::default(),
-            sample: Document::decode(SAMPLE, "Sample").expect("bundled sample"),
+            sample,
             archive: None,
             documents: vec![],
             index: 0,

@@ -101,3 +101,38 @@ fn overlapping_spotlights_dim_only_once(spots: [[u8; 4]; 4]) {
         assert_eq!(p.0, [c, c, c, 255]);
     }
 }
+
+#[tear_pbt::test(runs = 48)]
+fn accepted_suggestions_follow_the_cropped_image_and_undo_together(crop: [u8; 4], x: u8, y: u8) {
+    use crate::{State, live_text::Selection, ocr::Word};
+    let crop = rect(crop);
+    let mut d = Document::from_image(RgbaImage::from_pixel(32, 24, Rgba([255; 4])), "OCR");
+    d.commit(region(Tool::Crop, crop));
+    let before = d.render().unwrap();
+    let mut s = State::with_sample(d.snapshot());
+    s.insert(d);
+    let x = u32::from(x) % crop.w;
+    let y = u32::from(y) % crop.h;
+    let word = |text: &str, x: u32, y: u32| Word {
+        text: text.into(),
+        line: 0,
+        rect: [
+            x as f32 / crop.w as f32,
+            y as f32 / crop.h as f32,
+            1. / crop.w as f32,
+            1. / crop.h as f32,
+        ],
+    };
+    s.reading = Some(Selection::from_words(vec![
+        word("user@example.org", x, y),
+        word("ticket", 0, 0),
+        word("1234-5678-9012-3456", 0, 0),
+    ]));
+    s.cover_suggestions();
+    let after = s.current().render().unwrap();
+    assert_eq!(s.current().edits.len(), 3);
+    assert_eq!(after[(x, y)].0, [0, 0, 0, 255]);
+    assert_eq!(after[(0, 0)].0, [0, 0, 0, 255]);
+    s.edit(Document::undo);
+    assert_eq!(s.current().render().unwrap(), before);
+}
