@@ -223,7 +223,8 @@ impl State {
         let delta = [(d.dx / scale).round(), (d.dy / scale).round()];
         let mut next = adjusted(&self.current().edits[hit.index], frame, hit.corner, delta);
         self.selection.guides = [None; 2];
-        if hit.corner.is_none()
+        if delta != [0., 0.]
+            && hit.corner.is_none()
             && !tx.mods().ctrl
             && !matches!(next.tool, crate::Tool::Redact | crate::Tool::Arrow)
         {

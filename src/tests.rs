@@ -459,6 +459,28 @@ fn press(rt: &mut Runtime<State>, key: Key) {
 }
 
 #[test]
+fn selecting_near_an_alignment_guide_does_not_move_the_mark() {
+    let mut rt = runtime();
+    click(&mut rt, "try");
+    rt.update(|s, _| {
+        let f = s.current().frame();
+        let x = f.w as f32 / 2.;
+        let y = f.h as f32 / 2.;
+        s.select_tool(Tool::Box);
+        s.modify(|doc| {
+            doc.commit(mark(Tool::Box, [x - 99., y - 240.], [x + 101., y - 140.]));
+            doc.commit(mark(Tool::Box, [x - 100., y - 90.], [x + 100., y + 90.]));
+        });
+    });
+    rt.frame(0.02);
+    let before = rt.state.current().edits[1].bounds();
+    click(&mut rt, "paper");
+    assert_eq!(rt.state.selection.active, Some(1));
+    assert_eq!(rt.state.current().edits[1].bounds(), before);
+    assert_eq!(rt.state.current().undo_depth(), 2);
+}
+
+#[test]
 fn edit_regions_in_place_with_one_undo_per_gesture() {
     let mut rt = runtime();
     click(&mut rt, "try");
