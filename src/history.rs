@@ -102,6 +102,7 @@ fn run(
                 crate::capture::load(&path, "History")
                     .ok()
                     .map(|doc| Entry {
+                        area: None,
                         archive: Some(id),
                         doc,
                         preview: CardState::Hidden,

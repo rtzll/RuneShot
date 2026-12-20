@@ -3,6 +3,7 @@ mod area;
 mod brushes;
 mod capture;
 mod combine;
+mod compare;
 mod desktop;
 mod document;
 mod drag;
@@ -66,6 +67,7 @@ impl CardState {
 }
 
 struct Entry {
+    area: Option<area::Area>,
     archive: Option<u128>,
     doc: Document,
     // A card keeps its identity as newer documents move this entry down the history.
@@ -105,6 +107,7 @@ struct State {
     pending: Option<Mark>,
     selection: selection::Selection,
     draft: Option<label::Draft>,
+    compare: Option<compare::Comparison>,
     reading: Option<live_text::Selection>,
     edit_generation: u64,
     viewport: viewport::Viewport,
@@ -146,6 +149,7 @@ impl State {
             pending: None,
             selection: selection::Selection::default(),
             draft: None,
+            compare: None,
             reading: None,
             edit_generation: 0,
             viewport: Default::default(),
@@ -177,6 +181,7 @@ impl State {
         self.documents.insert(
             0,
             Entry {
+                area: None,
                 doc,
                 preview,
                 archive,
@@ -643,6 +648,11 @@ impl State {
                             s.last_area = selected;
                         }
                         s.captured(shot);
+                        s.documents[0].area = if let Mode::Region(a) = mode {
+                            Some(a)
+                        } else {
+                            selected
+                        };
                         if mode == Mode::Text {
                             if let (Some(panel), Some(id)) =
                                 (&s.preview, s.documents[0].preview.id())
@@ -930,6 +940,15 @@ fn keys(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
             Key::Escape => s.clear_selection(),
             _ => return false,
         }
+        return true;
+    }
+    if !s.home && matches!(&event.key,Key::Text(t) if t.eq_ignore_ascii_case("v")) {
+        s.compare_previous();
+        return true;
+    }
+    if s.compare.is_some() && event.key == Key::Escape {
+        s.clear_selection();
+        s.status.clear();
         return true;
     }
     if s.reading.is_some() && s.reading_key(&event.key, tx) {

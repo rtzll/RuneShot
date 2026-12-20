@@ -621,8 +621,11 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
         .children(layers)
         .child(canvas(shape).size(pw, ph).absolute(0., 0.))
         .children(s.draft.as_ref().map(|d| d.view(f, scale, pw, ph)))
+        .children(s.compare.as_ref().map(|c| c.view(pw, ph)))
         .children(s.reading.as_ref().map(|r| r.overlay(pw, ph)))
-        .cursor(if s.reading.is_some() {
+        .cursor(if s.compare.is_some() {
+            Cursor::ResizeEw
+        } else if s.reading.is_some() {
             Cursor::Text
         } else {
             s.selection.cursor()
@@ -634,6 +637,10 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
             }
         })
         .on_drag(move |s: &mut State, d, tx| {
+            if let Some(c) = &mut s.compare {
+                c.scrub(d.x, d.w);
+                return;
+            }
             if let Some(r) = &mut s.reading {
                 r.drag(d);
                 return;
