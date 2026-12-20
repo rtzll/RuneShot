@@ -338,6 +338,7 @@ impl Mark {
 // one inverse operation at release, never intermediate frames or image buffers.
 #[derive(Clone)]
 enum Change {
+    Batch(Vec<Change>),
     Insert(usize, Mark),
     Remove(usize),
     Replace(usize, Mark),
@@ -346,6 +347,11 @@ enum Change {
 impl Change {
     fn apply(self, marks: &mut Vec<Mark>) -> Self {
         match self {
+            Self::Batch(steps) => {
+                let mut inverse: Vec<_> = steps.into_iter().map(|step| step.apply(marks)).collect();
+                inverse.reverse();
+                Self::Batch(inverse)
+            }
             Self::Insert(i, m) => {
                 marks.insert(i, m);
                 Self::Remove(i)
@@ -436,6 +442,17 @@ impl Document {
         self.undo.push(change.apply(&mut self.edits));
         crate::label::renumber(&mut self.edits);
         self.redo.clear();
+    }
+    pub fn commit_group(&mut self, marks: Vec<Mark>) {
+        let steps: Vec<_> = marks
+            .into_iter()
+            .filter(Mark::valid)
+            .enumerate()
+            .map(|(i, m)| Change::Insert(self.edits.len() + i, m))
+            .collect();
+        if !steps.is_empty() {
+            self.change(Change::Batch(steps))
+        }
     }
     pub fn commit(&mut self, mark: Mark) {
         if mark.valid() {

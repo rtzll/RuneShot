@@ -32,15 +32,22 @@ impl Selection {
         for (i, word) in self.words.iter().enumerate() {
             let [x, y, a, b] = word.rect;
             let selected = self.contains(i);
-            let ink = crate::document::color(0x5badff);
+            let alert = crate::sensitive::suggest(&word.text);
+            let ink = crate::document::color(if alert { 0xff774d } else { 0x5badff });
             shape = shape.rounded_rect(
-                if selected {
+                if selected || alert {
                     [x * w, y * h, a * w, b * h]
                 } else {
                     [x * w, (y + b) * h, a * w, 1.5]
                 },
                 2.,
-                ink.alpha(if selected { 0.46 } else { 0.75 }),
+                ink.alpha(if selected {
+                    0.55
+                } else if alert {
+                    0.32
+                } else {
+                    0.75
+                }),
             );
         }
         rune::canvas(shape).absolute(0., 0.).size(w, h)

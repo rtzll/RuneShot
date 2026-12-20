@@ -736,6 +736,28 @@ fn footer(s: &State) -> Option<El> {
             ))
             .child(spacer());
     }
+    if let Some(reading) = &s.reading {
+        let count = reading
+            .words
+            .iter()
+            .filter(|w| crate::sensitive::suggest(&w.text))
+            .count();
+        if count > 0 {
+            bar = bar.child(
+                button("cover-suggestions", "Redact suggested text")
+                    .size(174., 25.)
+                    .help("Review orange suggestions first. Detection can miss sensitive text.")
+                    .fill(color(ACCENT).alpha(0.14))
+                    .child(type_(
+                        format!("Redact {count} suggested"),
+                        12.,
+                        550.,
+                        ACCENT,
+                    ))
+                    .on_press(State::cover_suggestions),
+            );
+        }
+    }
     if n > 1 {
         let nav = |glyph, delta, name, enabled: bool| {
             button(name, name)

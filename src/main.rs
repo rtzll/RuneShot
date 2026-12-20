@@ -18,6 +18,7 @@ mod pin;
 mod quick_look;
 mod scroll;
 mod selection;
+mod sensitive;
 mod settings;
 mod shortcuts;
 mod ui;
