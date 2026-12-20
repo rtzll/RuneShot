@@ -81,6 +81,9 @@ impl Style {
             }
             fg[3] = (fg[3] as f32 * cover).round() as u8;
             bg.blend(&fg);
+            // The gradient is opaque. Floating-point blending can truncate
+            // the resulting alpha to 254 along antialiased corners.
+            bg[3] = 255;
             bg
         });
         Ok(Document::from_image(out, "Framed"))
@@ -213,6 +216,49 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tear_pbt::test(runs = 40)]
+    fn framed_copies_preserve_the_interior_and_remove_alpha(
+        settings: [u8; 2],
+        rounded: bool,
+        shadow: bool,
+        size: [u8; 2],
+    ) {
+        let style = Style {
+            preset: usize::from(settings[0]) % PRESETS.len(),
+            pad: usize::from(settings[1] % 3),
+            rounded,
+            shadow,
+        };
+        let (w, h) = (1 + u32::from(size[0] % 96), 1 + u32::from(size[1] % 80));
+        let image = RgbaImage::from_fn(w, h, |x, y| {
+            Rgba([x as u8, y as u8, 13, if x == 0 && w > 1 { 0 } else { 255 }])
+        });
+        let result = style.render(&image).unwrap().render().unwrap();
+        let margin = result.width() - w;
+        assert!(margin >= 16 && margin.is_multiple_of(2));
+        assert_eq!(result.height() - h, margin);
+        assert!(result.pixels().all(|p| p[3] == 255));
+        assert_eq!(
+            result[(w / 2 + margin / 2, h / 2 + margin / 2)],
+            image[(w / 2, h / 2)]
+        );
+    }
+
+    #[test]
+    fn small_rounded_corners_stay_opaque() {
+        let src = RgbaImage::from_pixel(19, 19, Rgba([22, 44, 66, 255]));
+        let out = Style {
+            shadow: false,
+            ..Style::default()
+        }
+        .render(&src)
+        .unwrap()
+        .render()
+        .unwrap();
+        assert_eq!(out[(8, 8)][3], 255);
+    }
+
     #[test]
     fn gradient_and_padding_preserve_content_and_flatten_alpha() {
         let src = RgbaImage::from_pixel(100, 50, Rgba([22, 44, 66, 255]));
