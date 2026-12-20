@@ -359,7 +359,7 @@ impl State {
             if matches!(entry.preview, CardState::Changed) {
                 self.next_id += 1;
                 entry.preview = CardState::Rendering(self.next_id);
-                jobs.push((self.next_id, entry.doc.clone()));
+                jobs.push((self.next_id, entry.doc.snapshot()));
             }
         }
         jobs
@@ -570,7 +570,7 @@ impl State {
                 } else if self.busy.is_some() {
                     self.reset_card(id);
                 } else {
-                    let doc = self.documents[index].doc.clone();
+                    let doc = self.documents[index].doc.snapshot();
                     if action == Action::Copy {
                         self.copy_document(doc, Some(id));
                     } else if action == Action::Text {
@@ -760,7 +760,7 @@ impl State {
         if !self.ready_to_export() {
             return;
         }
-        let doc = self.current().clone();
+        let doc = self.current().snapshot();
         let options = FileDialogOptions {
             title: "Save screenshot".into(),
             directory: self.preferences.save_folder(),
@@ -804,14 +804,14 @@ impl State {
         if !self.ready_to_export() {
             return;
         }
-        self.copy_document(self.current().clone(), None);
+        self.copy_document(self.current().snapshot(), None);
     }
 
     fn copy_text(&mut self) {
         if !self.ready_to_export() {
             return;
         }
-        self.recognize_text(self.current().clone(), None, false);
+        self.recognize_text(self.current().snapshot(), None, false);
     }
 
     fn copy_markdown(&mut self, tx: &mut Tx) {
@@ -824,7 +824,7 @@ impl State {
             self.busy = Some(Job::Text);
             self.text_recognized(Ok(ocr::markdown(&r.text())), None, tx);
         } else {
-            self.recognize_text(self.current().clone(), None, true)
+            self.recognize_text(self.current().snapshot(), None, true)
         }
     }
     fn recognize_text(&mut self, doc: Document, origin: Option<u64>, markdown: bool) {

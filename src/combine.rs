@@ -94,7 +94,7 @@ impl State {
             .iter()
             .map(|&id| {
                 self.preview_index(id)
-                    .map(|i| self.documents[i].doc.clone())
+                    .map(|i| self.documents[i].doc.snapshot())
             })
             .collect::<Option<Vec<_>>>()
         else {

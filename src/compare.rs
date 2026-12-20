@@ -70,7 +70,7 @@ impl State {
         if active {
             return;
         }
-        let Some(doc) = self.previous_match().cloned() else {
+        let Some(doc) = self.previous_match().map(Document::snapshot) else {
             self.status = "No earlier capture matches this area.".into();
             return;
         };

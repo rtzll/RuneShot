@@ -206,7 +206,7 @@ impl State {
         let Some(style) = self.backdrop.take() else {
             return;
         };
-        let doc = self.current().clone();
+        let doc = self.current().snapshot();
         self.import(move || style.render(&doc.render()?));
     }
 }

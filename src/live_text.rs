@@ -112,7 +112,7 @@ impl State {
         let Some(app) = self.app.clone() else { return };
         self.clear_selection();
         let token = self.edit_generation;
-        let doc = self.current().clone();
+        let doc = self.current().snapshot();
         self.busy = Some(Job::Text);
         std::thread::spawn(move || {
             let result = doc.png().and_then(|png| ocr::scan(&png));
