@@ -578,15 +578,14 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
             }
         })
         .on_drag(move |s: &mut State, d, tx| {
-            if d.clicks == 2 && !d.cancelled() {
-                if d.phase == Phase::Up {
-                    let zoom = if s.viewport.zoom == 1. {
-                        geometry.actual
-                    } else {
-                        1.
-                    };
-                    s.viewport.magnify(geometry, [x + d.x, y + d.y], zoom, tx)
-                }
+            if d.clicks == 2 && !d.cancelled() && d.phase == Phase::Up && d.dx.hypot(d.dy) < 4. {
+                s.clear_selection();
+                let zoom = if s.viewport.zoom == 1. {
+                    geometry.actual
+                } else {
+                    1.
+                };
+                s.viewport.magnify(geometry, [x + d.x, y + d.y], zoom, tx)
             } else {
                 s.drag(d, tx)
             }
