@@ -50,6 +50,7 @@ struct Card {
     id: u64,
     image: Pixels,
     drag: drag::Source,
+    keep: bool,
     light: bool,
     phase: Phase,
     deadline: Option<Instant>,
@@ -59,6 +60,7 @@ impl Card {
     fn new(id: u64, image: Pixels) -> Self {
         Self {
             id,
+            keep: false,
             light: is_light(&image),
             image,
             drag: drag::Source::default(),
@@ -312,6 +314,7 @@ impl Preview {
         if !matches!(card.phase, Phase::Idle | Phase::Hover) {
             return;
         }
+        card.keep = action == Action::Copy && tx.mods().alt;
         match action {
             Action::Text => card.set_phase(Phase::Pending(READING), Some(SHOW_PROGRESS), tx),
             Action::Copy => card.set_phase(Phase::Pending("Copying…"), Some(SHOW_PROGRESS), tx),
@@ -358,7 +361,10 @@ impl Preview {
             if let Phase::Pending(message) = card.phase {
                 tx.animated();
                 card.phase = Phase::Busy(message);
-            } else if card.phase == Phase::NoText {
+            } else if card.phase == Phase::NoText
+                || (matches!(card.phase, Phase::Confirm(_)) && card.keep)
+            {
+                card.keep = false;
                 tx.animated();
                 card.set_phase(Phase::Idle, self.auto_dismiss.then_some(IDLE), tx);
             } else {
@@ -445,7 +451,7 @@ fn action_button(
     let button = if action == Action::Save {
         button.help(format!("Save to {save_folder}"))
     } else {
-        button.help("Copy to clipboard")
+        button.help("Copy to clipboard · Option-click to keep preview")
     };
     if compact {
         button
@@ -748,6 +754,7 @@ pub fn menu(auto_dismiss: bool, has_cards: bool, has_area: bool) -> Vec<TrayItem
         TrayItem::action("window", "Capture Window      ⌃⇧5"),
         TrayItem::action("screen", "Capture Main Screen      ⌃⇧3"),
         TrayItem::Separator,
+        TrayItem::action("restore", "Restore Last Preview      ⌃⇧9"),
         TrayItem::action("dismiss", "Dismiss All Previews").enabled(has_cards),
         TrayItem::check("auto-dismiss", "Auto-Dismiss Previews", auto_dismiss),
         TrayItem::Separator,
@@ -770,6 +777,7 @@ pub fn tray(app: AppHandle<State>, auto_dismiss: bool) -> Option<Tray> {
             "text" => app.update(|s, _| s.capture(Mode::Text)),
             "window" => app.update(|s, _| s.capture(Mode::Window)),
             "screen" => app.update(|s, _| s.capture(Mode::Screen)),
+            "restore" => app.update(|s, _| s.restore_last()),
             "dismiss" => app.update(|s, _| s.dismiss_all()),
             "auto-dismiss" => app.update(toggle_auto_dismiss),
             "open" => app.open(),

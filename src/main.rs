@@ -43,6 +43,7 @@ enum Job {
 
 enum CardState {
     Hidden,
+    Dismissed(u64),
     Changed,
     Rendering(u64),
     Ready(u64, rune::Pixels),
@@ -407,15 +408,35 @@ impl State {
 
     fn retire_preview(&mut self, index: usize) {
         if self.documents[index].preview.id().is_some() {
-            self.documents[index].preview = CardState::Hidden;
+            self.next_id += 1;
+            self.documents[index].preview = CardState::Dismissed(self.next_id);
             self.sync_previews();
         }
     }
 
+    fn restore_last(&mut self) {
+        if let Some((_, entry)) = self
+            .documents
+            .iter_mut()
+            .filter_map(|e| match e.preview {
+                CardState::Dismissed(order) => Some((order, e)),
+                _ => None,
+            })
+            .max_by_key(|(order, _)| *order)
+        {
+            entry.preview = CardState::Changed;
+            self.return_edits();
+        }
+    }
+
     fn dismiss_all(&mut self) {
-        for entry in &mut self.documents {
-            if !matches!(entry.preview, CardState::Changed) {
-                entry.preview = CardState::Hidden;
+        for entry in self.documents.iter_mut().rev() {
+            if matches!(
+                entry.preview,
+                CardState::Ready(..) | CardState::Rendering(_)
+            ) {
+                self.next_id += 1;
+                entry.preview = CardState::Dismissed(self.next_id);
             }
         }
         self.sync_previews();
@@ -874,6 +895,7 @@ fn main() {
             s.return_edits();
             s.update_visibility();
         })
+        .global_shortcut("ctrl+shift+9", |s, _| s.restore_last())
         .global_shortcut("ctrl+shift+8", |s, _| s.capture(Mode::Precision))
         .global_shortcut("ctrl+shift+7", |s, _| s.repeat_area())
         .global_shortcut("ctrl+shift+4", |s, _| s.capture(Mode::Area))

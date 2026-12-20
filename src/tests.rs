@@ -672,3 +672,23 @@ fn rune_pinch_preserves_document_and_double_click_returns_to_fit() {
     assert_eq!(rt.state.viewport.zoom, 1.);
     assert!(!rt.state.current().can_undo());
 }
+
+#[test]
+fn restore_uses_dismissal_order_and_keeps_edits() {
+    let mut s = State::new();
+    s.simulate_capture(fixture());
+    s.simulate_capture(fixture());
+    s.retire_preview(0);
+    s.retire_preview(1);
+    s.documents[1]
+        .doc
+        .commit(mark(Tool::Redact, [1., 1.], [18., 18.]));
+    s.restore_last();
+    let jobs = s.pending_returns();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].1.render().unwrap()[(2, 2)].0, [0, 0, 0, 255]);
+    s.restore_last();
+    assert_eq!(s.pending_returns().len(), 1);
+    s.restore_last();
+    assert!(s.pending_returns().is_empty());
+}
