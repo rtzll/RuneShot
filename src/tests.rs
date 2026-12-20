@@ -98,6 +98,21 @@ pub(crate) fn click<S: 'static>(rt: &mut Runtime<S>, name: &str) {
 }
 
 #[test]
+fn editor_menu_disables_unmatched_comparisons_and_opens_backgrounds() {
+    let mut rt = runtime();
+    click(&mut rt, "try");
+    let (x, y) = rt.find("paper").unwrap();
+    rt.secondary_down(x, y);
+    rt.secondary_up(x, y);
+    rt.frame(0.02);
+    assert!(rt.popup_menu().is_some());
+    assert!(rt.resolve_popup(Some("compare")).is_err());
+    rt.resolve_popup(Some("style")).unwrap();
+    assert!(rt.state.backdrop.is_some());
+    assert!(!rt.state.current().can_undo());
+}
+
+#[test]
 fn single_image_feedback_keeps_the_canvas_in_place() {
     let mut rt = runtime();
     click(&mut rt, "try");

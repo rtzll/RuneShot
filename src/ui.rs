@@ -609,6 +609,48 @@ pub fn artwork(s: &State, f: Frame, scale: f32) -> El {
         .child(canvas(shape).size(pw, ph).absolute(0., 0.))
         .children(s.draft.as_ref().map(|d| d.view(f, scale, pw, ph)))
 }
+fn editor_menu(s: &mut State, press: rune::PointerPress, tx: &mut Tx) {
+    use rune::{PopupItem, PopupMenu};
+    if s.busy.is_some() || s.pending.is_some() || s.draft.is_some() {
+        return;
+    }
+    let item = |id, title, key: &str| {
+        PopupItem::new(id, title).key_equivalent(key.parse().expect("valid editor shortcut"))
+    };
+    let menu = PopupMenu::new()
+        .item(item("style", "Add Background…", "d"))
+        .item(
+            item(
+                "compare",
+                if s.compare.is_some() {
+                    "Stop Comparing"
+                } else {
+                    "Compare with Previous"
+                },
+                "v",
+            )
+            .enabled(s.compare.is_some() || s.previous_match().is_some()),
+        )
+        .separator()
+        .item(item("select", "Select Text and Review Redactions", "l"))
+        .item(item("text", "Copy All Text", "mod+shift+c"))
+        .item(item("markdown", "Copy as Markdown", "mod+shift+m"));
+    let generation = s.edit_generation;
+    tx.popup_menu(menu, press, move |s: &mut State, picked, tx| {
+        if !s.accepts_overlay(generation) {
+            return;
+        }
+        match picked {
+            Some("style") => s.begin_style(),
+            Some("compare") => s.compare_previous(),
+            Some("select") => s.read_words(),
+            Some("text") => s.copy_text(),
+            Some("markdown") => s.copy_markdown(tx),
+            _ => {}
+        }
+    })
+}
+
 fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
     let doc = s.current();
     let f = doc.frame();
@@ -636,7 +678,7 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
         } else {
             s.selection.cursor()
         })
-        .on_secondary_press(|s: &mut State, _, _| s.begin_style())
+        .on_secondary_press(editor_menu)
         .on_pointer_move_local(State::hover_region)
         .on_hover_change(|s: &mut State, over, _| {
             if !over {
@@ -779,7 +821,7 @@ fn footer(s: &State) -> Option<El> {
             .child(nav(&BACK, 1, "Older capture", s.index + 1 < n))
             .child(
                 type_(format!("{} of {n}", n - s.index), 11., 500., MUTED)
-                    .help("The last six images are kept in memory until you quit."),
+                    .help("Browse recent images · V to compare with a matching earlier capture"),
             )
             .child(nav(&NEXT, -1, "Newer capture", s.index > 0));
     }

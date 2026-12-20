@@ -48,7 +48,7 @@ impl Comparison {
     }
 }
 impl State {
-    fn previous_match(&self) -> Option<&Document> {
+    pub fn previous_match(&self) -> Option<&Document> {
         let current = &self.documents[self.index];
         let f = current.doc.frame();
         self.documents[self.index + 1..]
