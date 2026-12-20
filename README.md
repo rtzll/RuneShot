@@ -110,7 +110,7 @@ On macOS 14 and later, area selection freezes the screen and shows a magnifier. 
 
 By default RuneShot keeps the last six images in memory until you quit. **Settings → Local history** can keep flattened PNGs on this Mac for 1, 7 or 30 days. **Save** writes a PNG to `~/Pictures/RuneShot` by default. RuneShot uses temporary files for capture and drag-and-drop and does not upload your screenshots.
 
-The [user guide](docs/guide.md) covers temporary files, editor shortcuts and settings. The [development guide](docs/development.md) covers signing, permissions, tests and the code layout.
+The [user guide](docs/guide.md) covers temporary files, editor shortcuts and settings. The [development guide](docs/development.md) covers signing, permissions, tests and the code layout. Run `cargo test --locked` for the regular suite and `./scripts/tear.sh` for [generated interaction sequences](docs/development.md#generated-tests-with-tear).
 
 ## License
 

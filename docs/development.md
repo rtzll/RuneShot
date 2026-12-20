@@ -53,6 +53,39 @@ Quit other copies before running a live build so the shortcuts are available. Us
 
 Run `cargo run --locked -- --check-shortcuts` with other copies of RuneShot closed. The debug probe temporarily registers all eight configured bindings, attempts a conflicting change, checks the original registration and releases them. It leaves preferences unchanged.
 
+## Generated tests with Tear
+
+[Tear](https://github.com/anomalyco/tear) is a test-only dependency. The ordinary `cargo test --locked` run includes property tests and a short path through each model. The properties vary inputs such as display scales, crop bounds, overlapping masks, completion order and history age. They use generated images, an in-memory clipboard and temporary directories. The native checks above exercise Metal, Vision and the picker separately.
+
+For longer sequences, run the models from the repository root. The first run builds the pinned CLI in `target/tear-tools`. No global installation is needed.
+
+```sh
+./scripts/tear.sh --seed 42 --runs 50
+./scripts/tear.sh --test previews --seeds 101..104 --runs 150 --max-steps 50
+./scripts/tear.sh --test editor --seed 42 --runs 1 --record target/tear-editor
+```
+
+- [Previews](../src/desktop/tear.rs) tracks capture IDs and selection order while the real stack receives hover, close, refresh, drag and cancellation events. A simulated destination supplies the outcome. Use a manual drop into another app to check macOS delivery.
+- [Editor](../src/tear/editor.rs) exercises all eleven tools. It keeps whole versions so it can check undo, redo, layer order, marker numbering and restored pixels independently of the editor’s inverse operations.
+- [Background work](../src/tear/lifecycle.rs) uses generated inputs to deliver results to the real handlers in different orders. The tests control when callbacks arrive. They do not control the OS thread scheduler or request Screen Recording access.
+
+### Reproduce a failure
+
+A failing model prints the shortened sequence and a `tpbt1_` token. Substitute the printed test ID and token below. Add `--record target/tear-replay` to save a recording and inspect it with `target/tear-tools/bin/tear view target/tear-replay`.
+
+```sh
+./scripts/tear.sh --test previews --replay '<tpbt1_token>' --twice
+```
+
+A failing property prints a `tpbt2_` token and saves a local example under `.tear-failures/`. Filter to that property when replaying. To try more inputs, set the seed and case count for a fresh run.
+
+```sh
+PBT_REPLAY='<tpbt2_token>' cargo test --locked --bin runeshot '<property_name>'
+PBT_SEED=277 PBT_MAX_RUNS=500 cargo test --locked --bin runeshot tear::privacy
+```
+
+Keep a minimal regression test alongside the fix. Replay tokens depend on the test and its available choices.
+
 ## Code layout
 
 - [main.rs](../src/main.rs) owns session state and dispatches jobs. [ui.rs](../src/ui.rs) builds Rune views. [settings.rs](../src/settings.rs), [shortcuts.rs](../src/shortcuts.rs) and [brushes.rs](../src/brushes.rs) manage preferences. Keep shortcut names and defaults in the command table.
