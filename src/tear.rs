@@ -6,6 +6,7 @@ use std::marker::PhantomData;
 use tear_host::{Choice, Failure, Host, HostCtx, Hosts, Test, TestInfo, World};
 
 mod editor;
+mod privacy;
 
 pub(crate) trait Scenario: Send + Sized + 'static {
     const ID: &'static str;
