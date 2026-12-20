@@ -372,6 +372,51 @@ fn login_row(s: &Settings) -> El {
         .child(control)
 }
 
+fn history_row(days: u8) -> El {
+    const CHOICES: [(&str, &str); 4] = [
+        ("0", "Off"),
+        ("1", "1 day"),
+        ("7", "7 days"),
+        ("30", "30 days"),
+    ];
+    let current = days.to_string();
+    let title = CHOICES
+        .iter()
+        .find(|(id, _)| *id == current)
+        .map_or("Off", |(_, label)| *label);
+    row()
+        .w_full()
+        .h(74.)
+        .px(16.)
+        .center_y()
+        .child(
+            col()
+                .gap(4.)
+                .child(label("Local history"))
+                .child(note("Last six captures · Off clears disk copies")),
+        )
+        .child(spacer())
+        .child(
+            ui::button("history-days", "History retention")
+                .size(90., 30.)
+                .fill(Color::WHITE.alpha(0.08))
+                .help("Keep flattened PNGs on this Mac until they expire.")
+                .child(label(title))
+                .on_press_tx(move |_: &mut Settings, tx| {
+                    tx.popup_menu(
+                        rune::PopupMenu::picker(CHOICES, &current),
+                        "history-days",
+                        |s: &mut Settings, picked, tx| {
+                            if let Some(days) = picked.and_then(|id| id.parse().ok()) {
+                                s.prefs.days = days;
+                                s.apply(tx);
+                            }
+                        },
+                    )
+                }),
+        )
+}
+
 fn view(s: &Settings, _: &mut Cx<Settings>) -> El {
     if s.shortcuts_open {
         return crate::shortcuts::view(s);
@@ -475,12 +520,9 @@ fn view(s: &Settings, _: &mut Cx<Settings>) -> El {
                 .child(line())
                 .child(saving)
                 .child(line())
-                .child(login_row(s)).child(line()).child(row().w_full().h(74.).px(16.).center_y()
-                    .child(section("Local history","Last six captures · Off clears disk copies"))
-                    .child(spacer()).child(ui::button("history-days","History retention").size(90.,30.).fill(Color::WHITE.alpha(0.08))
-                        .help("Cycle through Off, 1 day, 7 days and 30 days. History stores flattened PNGs.")
-                        .child(label(match prefs.days{0=>"Off",1=>"1 day",7=>"7 days",_=>"30 days"}))
-                        .on_press_tx(|s:&mut Settings,tx|{s.prefs.days=match s.prefs.days{0=>1,1=>7,7=>30,_=>0};s.apply(tx)})))
+                .child(login_row(s))
+                .child(line())
+                .child(history_row(prefs.days))
                 .child(line())
                 .child(
                     ui::button("shortcuts", "Keyboard shortcuts")
@@ -498,6 +540,22 @@ mod tests {
     use crate::tests::click;
     use rune::{Env, FileDialogKind, Runtime};
 
+    #[test]
+    fn retention_requires_an_explicit_choice_and_cancel_preserves_it() {
+        let mut rt = Runtime::new(Settings::default(), view, SIZE, Env::default());
+        rt.frame(0.);
+        click(&mut rt, "history-days");
+        assert_eq!(rt.state.prefs.days, 0);
+        rt.resolve_popup(Some("7")).unwrap();
+        rt.frame(0.02);
+        click(&mut rt, "history-days");
+        rt.resolve_popup(None).unwrap();
+        assert_eq!(rt.state.prefs.days, 7);
+        rt.frame(0.02);
+        click(&mut rt, "history-days");
+        rt.resolve_popup(Some("0")).unwrap();
+        assert_eq!(rt.state.prefs.days, 0);
+    }
     #[test]
     fn login_toggle_and_approval_do_not_change_capture_preferences() {
         let mut rt = Runtime::new(Settings::default(), view, SIZE, Env::default());
