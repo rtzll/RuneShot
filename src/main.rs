@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 mod area;
 mod capture;
+mod combine;
 mod desktop;
 mod document;
 mod drag;

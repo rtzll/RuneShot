@@ -92,6 +92,7 @@ pub struct Preview {
     app: AppHandle<State>,
     cards: Vec<Card>,
     selected: Vec<u64>,
+    layout: crate::combine::Layout,
     dragging: Vec<u64>,
     repeat: Option<(u64, Slot)>,
     closing: Vec<u64>,
@@ -106,6 +107,7 @@ impl Preview {
             app,
             cards: Vec::new(),
             selected: vec![],
+            layout: Default::default(),
             dragging: vec![],
             repeat: None,
             closing: Vec::new(),
@@ -490,6 +492,48 @@ fn controls(id: u64, w: f32, h: f32, ink: Color, save_folder: &str) -> El {
         ))
 }
 
+fn combine_controls(s: &Preview, w: f32, h: f32, ink: Color) -> El {
+    let layout = s.layout;
+    let compact = w < 160.;
+    let label = if compact {
+        layout.icon()
+    } else {
+        layout.name()
+    };
+    row()
+        .absolute(4., h - 37.)
+        .size(w - 8., 30.)
+        .gap(2.)
+        .center()
+        .child(
+            ui::button("layout", "Change arrangement")
+                .help(format!(
+                    "{} · {} px · {}. Click for layout, Shift for gap, Option for background",
+                    layout.name(),
+                    layout.gap,
+                    layout.background()
+                ))
+                .size(if compact { 32. } else { 72. }, 28.)
+                .on_press_tx(|p: &mut Preview, tx| p.layout.cycle(tx.mods()))
+                .child(text(label).font(TextStyle::new(12., 550.)).color(ink)),
+        )
+        .child(
+            ui::button("combine", "Combine selected images")
+                .size(if compact { 32. } else { 70. }, 28.)
+                .fill(ink.alpha(0.13))
+                .on_press(|p: &mut Preview| {
+                    let ids = p.selected.clone();
+                    let layout = p.layout;
+                    p.app.update(move |s, _| s.combine(ids, layout))
+                })
+                .child(
+                    text(if compact { "+" } else { "Combine" })
+                        .font(TextStyle::new(12., 580.))
+                        .color(ink),
+                ),
+        )
+}
+
 fn thumbnail_size((w, h): (u32, u32), limit: f32) -> (f32, f32) {
     let fit = (246. / w as f32).min(limit.min(186.) / h as f32);
     // Keep room for two icon targets on very thin crops. Fit preserves the entire image.
@@ -566,7 +610,11 @@ fn stack_view(s: &Preview, cx: &mut Cx<Preview>, width: f32, height: f32) -> El 
             && (pinned.is_some() || matches!(card.phase, Phase::Hover | Phase::Pending(_)))
         {
             tools = tools
-                .child(controls(id, w, h, ink, &s.save_folder))
+                .child(if s.selected.len() >= 2 && s.selected.contains(&id) {
+                    combine_controls(s, w, h, ink)
+                } else {
+                    controls(id, w, h, ink, &s.save_folder)
+                })
                 .child(close_button(id, slot, ink).absolute(5., 5.))
                 .child(
                     ui::button("copy-text", "Copy text")
