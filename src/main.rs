@@ -95,6 +95,7 @@ struct State {
     weight: usize,
     pending: Option<Mark>,
     selection: selection::Selection,
+    draft: Option<label::Draft>,
     reading: Option<live_text::Selection>,
     edit_generation: u64,
     viewport: viewport::Viewport,
@@ -131,6 +132,7 @@ impl State {
             weight: 1,
             pending: None,
             selection: selection::Selection::default(),
+            draft: None,
             reading: None,
             edit_generation: 0,
             viewport: Default::default(),
@@ -220,12 +222,30 @@ impl State {
             self.clear_selection();
             return;
         }
+        if self.draft.is_some() {
+            if d.phase == Phase::Down {
+                self.finish_label()
+            }
+            return;
+        }
         if self.adjust_region(d, tx) {
             return;
         }
         if d.phase == Phase::Down {
             self.status.clear();
             let scale = frame.w as f32 / d.w;
+            if self.tool == Tool::Text {
+                let m = Mark::start(
+                    Tool::Text,
+                    COLORS[self.color].1,
+                    ([22., 30., 44.][self.weight] * scale)
+                        .round()
+                        .clamp(8., 512.),
+                    p.map(f32::round),
+                );
+                self.begin_label(m, None, tx);
+                return;
+            }
             let width = if self.tool == Tool::Pixelate {
                 (12. * scale).max(8.)
             } else {
@@ -856,6 +876,14 @@ impl State {
 }
 
 fn keys(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.draft.is_some() {
+        match event.key {
+            Key::Enter => s.finish_label(),
+            Key::Escape => s.clear_selection(),
+            _ => return false,
+        }
+        return true;
+    }
     if s.reading.is_some() && s.reading_key(&event.key, tx) {
         return true;
     }

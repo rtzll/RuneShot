@@ -109,3 +109,4 @@ glyph!(
     NUMBER,
     r#"<circle cx="12" cy="12" r="9"/><path d="M10 10l2-2v8m-2 0h4"/>"#
 );
+glyph!(TEXT, r#"<path d="M5 7V4h14v3M12 4v16m-4 0h8"/>"#);

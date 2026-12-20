@@ -79,3 +79,126 @@ pub fn renumber(edits: &mut [Mark]) {
         m.number(i + 1)
     }
 }
+
+use crate::State;
+pub struct Draft {
+    pub index: Option<usize>,
+    mark: Mark,
+    input: rune::TextEdit,
+    backing: bool,
+}
+impl Draft {
+    pub fn view(&self, f: Frame, scale: f32, w: f32, h: f32) -> El {
+        let [x, y] = f.map(self.mark.points[0], scale);
+        let width = w.min(330.);
+        let height = (self.mark.width * scale).clamp(30., 54.);
+        rune::row()
+            .absolute(x.min(w - width).max(0.), y.min(h - height).max(0.))
+            .size(width, height)
+            .radius(7.)
+            .center_y()
+            .fill(crate::document::color(crate::ui::PANEL))
+            .border(1., crate::document::color(crate::ui::ACCENT))
+            .child(
+                rune::text_input(&self.input, rune::TextStyle::new(height * 0.56, 550.))
+                    .key("label-field")
+                    .single_line()
+                    .px(7.)
+                    .h(height)
+                    .grow(1.)
+                    .w(0.)
+                    .color(rune::Color::WHITE)
+                    .on_edit(|s: &mut State| &mut s.draft.as_mut().unwrap().input),
+            )
+            .child(
+                crate::ui::button("backing", "Toggle text background")
+                    .size(30., 28.)
+                    .help("Toggle background")
+                    .fill(rune::Color::WHITE.alpha(if self.backing { 0.20 } else { 0. }))
+                    .child(rune::text("Aa").color(rune::Color::WHITE))
+                    .on_press(|s: &mut State| {
+                        if let Some(d) = &mut s.draft {
+                            d.backing = !d.backing
+                        }
+                    }),
+            )
+    }
+}
+impl State {
+    pub fn begin_label(&mut self, mark: Mark, index: Option<usize>, tx: &mut rune::Tx) {
+        self.clear_selection();
+        let input = rune::TextEdit::new(mark.label.as_ref().map_or("", |l| l.text.as_str()));
+        let backing = mark.label.as_ref().is_none_or(|l| l.backing);
+        self.draft = Some(Draft {
+            mark,
+            index,
+            input,
+            backing,
+        });
+        tx.focus("label-field", true)
+    }
+    pub fn finish_label(&mut self) {
+        let Some(mut d) = self.draft.take() else {
+            return;
+        };
+        if d.input.text.trim().is_empty() {
+            return;
+        }
+        let Some(label) = Label::new(
+            d.input.text.clone(),
+            d.mark.width as u32,
+            d.mark.rgb,
+            false,
+            d.backing,
+        ) else {
+            self.status = "Try a shorter label.".into();
+            self.draft = Some(d);
+            return;
+        };
+        let f = self.current().frame();
+        let (w, h) = label.size();
+        d.mark.points[0][0] = d.mark.points[0][0].min(f.right().saturating_sub(w).max(f.x) as f32);
+        d.mark.points[0][1] = d.mark.points[0][1].min(f.bottom().saturating_sub(h).max(f.y) as f32);
+        d.mark.label = Some(label);
+        self.selection.active = Some(d.index.unwrap_or(self.current().edits.len()));
+        self.modify(|doc| {
+            if let Some(i) = d.index {
+                doc.replace(i, d.mark)
+            } else {
+                doc.commit(d.mark)
+            }
+        });
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn retyping_a_label_is_one_undoable_change() {
+        let mut s = State::new();
+        s.insert(s.sample.clone());
+        let mark = Mark::start(Tool::Text, 0xffffff, 38., [100., 100.]);
+        s.draft = Some(Draft {
+            index: None,
+            mark,
+            input: rune::TextEdit::new("Hello"),
+            backing: true,
+        });
+        s.finish_label();
+        let old = s.current().edits[0].clone();
+        s.draft = Some(Draft {
+            index: Some(0),
+            mark: old,
+            input: rune::TextEdit::new("Hello world"),
+            backing: false,
+        });
+        s.finish_label();
+        assert_eq!(s.current().edits.len(), 1);
+        assert_eq!(
+            s.current().edits[0].label.as_ref().unwrap().text,
+            "Hello world"
+        );
+        s.edit(crate::Document::undo);
+        assert_eq!(s.current().edits[0].label.as_ref().unwrap().text, "Hello");
+    }
+}

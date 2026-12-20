@@ -384,15 +384,16 @@ fn home(s: &State, w: f32, h: f32) -> El {
 
 fn tools(s: &State, available: f32) -> El {
     let (spacing, size, gap) = if available < 746. {
-        (0., 23., 2.)
+        (0., 21., 2.)
     } else if available < 885. {
-        (1., 25., 3.)
+        (0., 24., 3.)
     } else {
-        (2., 29., 6.)
+        (1., 27., 5.)
     };
     let mut strip = row().center().gap(spacing);
     for (tool, glyph) in Tool::ALL.into_iter().zip([
-        &ARROW, &NUMBER, &BOX, &OVAL, &PEN, &HIGHLIGHT, &SPOTLIGHT, &PIXELATE, &REDACT, &CROP,
+        &ARROW, &NUMBER, &TEXT, &BOX, &OVAL, &PEN, &HIGHLIGHT, &SPOTLIGHT, &PIXELATE, &REDACT,
+        &CROP,
     ]) {
         let active = s.tool == tool;
         strip = strip.child(
@@ -548,7 +549,23 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
         .size(iw as f32 * scale, ih as f32 * scale)
         .absolute(-(f.x as f32) * scale, -(f.y as f32) * scale);
     let marks = || s.visible_marks();
-    let mut shape = marks().fold(Shape::new(), |shape, m| m.preview(shape, f, scale));
+    let mut shape = Shape::new();
+    let mut layers = Vec::new();
+    for (i, m) in marks().enumerate() {
+        if s.draft.as_ref().and_then(|d| d.index) == Some(i) {
+            continue;
+        }
+        if let Some(view) = m.label_view(f, scale) {
+            layers.push(
+                canvas(std::mem::take(&mut shape))
+                    .size(pw, ph)
+                    .absolute(0., 0.),
+            );
+            layers.push(view);
+        } else {
+            shape = m.preview(shape, f, scale)
+        }
+    }
     for r in crate::effects::shade(f, marks()) {
         let [x, y] = f.map([r.x as f32, r.y as f32], scale);
         shape = shape.rect(
@@ -575,8 +592,9 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
         .fill(color(0x34343b))
         .child(image)
         .children(blocks)
+        .children(layers)
         .child(canvas(shape).size(pw, ph).absolute(0., 0.))
-        .children(marks().filter_map(|m| m.label_view(f, scale)))
+        .children(s.draft.as_ref().map(|d| d.view(f, scale, pw, ph)))
         .children(s.reading.as_ref().map(|r| r.overlay(pw, ph)))
         .cursor(if s.reading.is_some() {
             Cursor::Text
@@ -595,6 +613,12 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
                 return;
             }
             if d.clicks == 2 && !d.cancelled() && d.phase == Phase::Up && d.dx.hypot(d.dy) < 4. {
+                if let Some(index) = s.selection.active
+                    && s.current().edits[index].tool == Tool::Text
+                {
+                    s.begin_label(s.current().edits[index].clone(), Some(index), tx);
+                    return;
+                }
                 s.clear_selection();
                 let zoom = if s.viewport.zoom == 1. {
                     geometry.actual

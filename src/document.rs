@@ -35,6 +35,7 @@ pub enum Tool {
     #[default]
     Arrow,
     Number,
+    Text,
     Box,
     Oval,
     Pen,
@@ -46,9 +47,10 @@ pub enum Tool {
 }
 
 impl Tool {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Arrow,
         Self::Number,
+        Self::Text,
         Self::Box,
         Self::Oval,
         Self::Pen,
@@ -63,6 +65,7 @@ impl Tool {
         match self {
             Self::Arrow => "Arrow",
             Self::Number => "Number",
+            Self::Text => "Text",
             Self::Box => "Box",
             Self::Oval => "Oval",
             Self::Pen => "Pen",
@@ -76,6 +79,7 @@ impl Tool {
 
     pub fn hint(self) -> &'static str {
         match self {
+            Self::Text => "Click to type · Return to finish · Double-click to edit",
             Self::Number => "Click to add a numbered step",
             Self::Arrow => "Drag to point at a detail",
             Self::Box => "Drag to outline a rectangle",
@@ -100,6 +104,7 @@ impl Tool {
         matches!(
             self,
             Self::Highlight
+                | Self::Text
                 | Self::Number
                 | Self::Spotlight
                 | Self::Pixelate
@@ -112,7 +117,13 @@ impl Tool {
     pub fn uses_color(self) -> bool {
         matches!(
             self,
-            Self::Number | Self::Arrow | Self::Box | Self::Oval | Self::Pen | Self::Highlight
+            Self::Text
+                | Self::Number
+                | Self::Arrow
+                | Self::Box
+                | Self::Oval
+                | Self::Pen
+                | Self::Highlight
         )
     }
     pub fn uses_width(self) -> bool {
@@ -204,7 +215,7 @@ impl Mark {
         let [ax, ay] = self.points[0];
         let [bx, by] = self.points[1];
         match self.tool {
-            Tool::Number => self.label.is_some(),
+            Tool::Text | Tool::Number => self.label.is_some(),
             Tool::Pen => true,
             Tool::Arrow => (bx - ax).hypot(by - ay) >= 1.,
             _ => (ax - bx).abs() >= 1. && (ay - by).abs() >= 1.,
@@ -254,7 +265,7 @@ impl Mark {
                 let (l, r, t, b) = (x as f32, (x + w) as f32, y as f32, (y + h) as f32);
                 draw(vec![[l, t], [r, t], [r, b], [l, b]], true, true);
             }
-            Tool::Number | Tool::Crop | Tool::Pixelate | Tool::Spotlight => {}
+            Tool::Text | Tool::Number | Tool::Crop | Tool::Pixelate | Tool::Spotlight => {}
         }
     }
 
@@ -431,7 +442,12 @@ impl Document {
         }
     }
     pub fn replace(&mut self, i: usize, mark: Mark) {
-        if mark.valid() && mark.points != self.edits[i].points {
+        if mark.valid()
+            && (mark.points != self.edits[i].points
+                || mark.tool == Tool::Text
+                    && mark.label.as_ref().map(|l| (&l.text, l.backing))
+                        != self.edits[i].label.as_ref().map(|l| (&l.text, l.backing)))
+        {
             self.change(Change::Replace(i, mark));
         }
     }
