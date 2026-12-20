@@ -9,6 +9,33 @@ pub struct Selection {
     range: Option<(usize, usize)>,
 }
 impl Selection {
+    // Vision may return whole columns in sequence. Sort by visual rows for
+    // drag selection so adjacent cells do not select content on other rows.
+    pub fn from_words(mut words: Vec<Word>) -> Self {
+        let center = |w: &Word| w.rect[1] + w.rect[3] / 2.;
+        words.sort_by(|a, b| center(a).total_cmp(&center(b)));
+        let mut start = 0;
+        let mut line = 0;
+        while start < words.len() {
+            let first = &words[start];
+            let end = start
+                + words[start..]
+                    .iter()
+                    .take_while(|w| {
+                        (center(w) - center(first)).abs() <= first.rect[3].min(w.rect[3]) * 0.52
+                    })
+                    .count()
+                    .max(1);
+            let row = &mut words[start..end];
+            row.sort_by(|a, b| a.rect[0].total_cmp(&b.rect[0]));
+            for w in row {
+                w.line = line;
+            }
+            line += 1;
+            start = end;
+        }
+        Self { words, range: None }
+    }
     fn contains(&self, i: usize) -> bool {
         self.range
             .is_some_and(|(a, b)| (a.min(b)..=a.max(b)).contains(&i))
@@ -94,10 +121,7 @@ impl State {
                 if token == s.edit_generation && !s.home {
                     match result {
                         Ok(r) if !r.words.is_empty() => {
-                            s.reading = Some(Selection {
-                                words: r.words,
-                                range: None,
-                            });
+                            s.reading = Some(Selection::from_words(r.words));
                             s.status = "Drag over words · ⌘C to copy · Esc to finish".into()
                         }
                         Ok(_) => s.status = ocr::EMPTY.into(),
@@ -137,6 +161,21 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn column_order_does_not_leak_intervening_words() {
+        let word = |text: &str, x, y| Word {
+            text: text.into(),
+            line: 0,
+            rect: [x, y, 0.12, 0.06],
+        };
+        let mut r = Selection::from_words(vec![
+            word("a", 0., 0.2),
+            word("private", 0., 0.5),
+            word("b", 0.5, 0.19),
+        ]);
+        r.range = Some((0, 1));
+        assert_eq!(r.text(), "a b");
+    }
     #[test]
     fn reverse_selection_preserves_line_breaks() {
         let r = Selection {
