@@ -496,14 +496,21 @@ impl State {
         thread::spawn(move || {
             // Let the compositor remove the editor and menu before capturing.
             thread::sleep(
-                Duration::from_millis(if settle { 140 } else { 60 }) + Duration::from_secs(delay),
+                Duration::from_millis(if settle { 140 } else { 0 }) + Duration::from_secs(delay),
             );
             let mut selected = None;
-            let result = if matches!(mode, Mode::Area | Mode::Precision) && !screens.is_empty() {
-                area::pick(&app, &screens, mode == Mode::Precision).and_then(|area| {
+            let result = if matches!(mode, Mode::Area | Mode::Precision | Mode::Text)
+                && !screens.is_empty()
+            {
+                area::freeze(&screens).and_then(|frozen| {
+                    let area = area::pick(&app, &screens, &frozen, mode == Mode::Precision)?;
                     let Some(area) = area else { return Ok(None) };
                     selected = Some(area);
-                    capture::capture(Mode::Region(area))
+                    if let Some(image) = area.display_index(&screens).and_then(|i| frozen.get(i)) {
+                        area.crop(image, mode.name()).map(Some)
+                    } else {
+                        capture::capture(Mode::Region(area))
+                    }
                 })
             } else {
                 capture::capture(mode)

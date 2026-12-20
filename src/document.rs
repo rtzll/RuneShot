@@ -368,15 +368,19 @@ impl Document {
                 strip.copy_from_slice(&row);
             }
         }
+        Ok(Self::from_image(img, label))
+    }
+
+    pub fn from_image(img: RgbaImage, label: &'static str) -> Self {
         let source = Pixels::new();
         source.set(img.width(), img.height(), img.into_raw());
-        Ok(Self {
+        Self {
             source,
             label,
             edits: vec![],
             undo: vec![],
             redo: vec![],
-        })
+        }
     }
     pub fn frame(&self) -> Frame {
         let (w, h) = self.source.size();
@@ -472,7 +476,7 @@ impl Document {
         Ok((pixels, png))
     }
 
-    fn encode_png(img: &RgbaImage) -> Result<Vec<u8>, String> {
+    pub fn encode_png(img: &RgbaImage) -> Result<Vec<u8>, String> {
         let mut bytes = Vec::new();
         PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, FilterType::Adaptive)
             .write_image(

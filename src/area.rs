@@ -46,6 +46,9 @@ pub struct Area {
 }
 
 impl Area {
+    pub fn display_index(self, screens: &[Screen]) -> Option<usize> {
+        screens.iter().position(|s| *s == self.screen)
+    }
     pub fn flag(self) -> String {
         let Frame { x, y, w, h } = self.frame;
         let (left, top) = self.screen.origin;
@@ -68,6 +71,7 @@ type Pick = Result<Option<Area>, String>;
 struct Picker {
     screen: Screen,
     precision: bool,
+    frozen: Option<rune::Pixels>,
     selection: Selection,
     start: Option<(Point, Option<Frame>)>,
     rect: Option<Frame>,
@@ -79,6 +83,7 @@ impl Picker {
         Self {
             screen,
             precision,
+            frozen: None,
             selection: Selection::default(),
             start: None,
             rect: None,
@@ -238,7 +243,15 @@ fn picker(s: &Picker, w: f32, h: f32) -> El {
         .on_pointer_move_local(Picker::hover)
         .on_secondary_press(|s: &mut Picker, _, _| s.cancel())
         .on_drag(Picker::drag);
-    let mut root = el().size(w, h).child(surface);
+    let mut root = el().size(w, h);
+    if let Some(image) = &s.frozen {
+        root = root.child(
+            el().absolute(0., 0.)
+                .size(w, h)
+                .pixels_fit(image, rune::SurfaceFit::Fill),
+        );
+    }
+    let mut root = root.child(surface);
     if let Some(rect) = s.rect {
         let Frame { x, y, w: a, h: b } = rect;
         let scale = s.screen.scale;
@@ -262,7 +275,12 @@ fn picker(s: &Picker, w: f32, h: f32) -> El {
             "Drag to capture    ·    Esc to cancel"
         };
         let width = if s.precision { 266. } else { 224. };
-        root.fill(color(0x101124).alpha(0.18)).child(
+        root.child(
+            el().absolute(0., 0.)
+                .size(w, h)
+                .fill(color(0x101124).alpha(0.18)),
+        )
+        .child(
             el().absolute((w - width) * 0.5, 48.)
                 .size(width, 32.)
                 .radius(16.)
@@ -278,13 +296,87 @@ fn picker(s: &Picker, w: f32, h: f32) -> El {
     }
 }
 
-pub fn pick(app: &AppHandle<State>, screens: &[Screen], precision: bool) -> Pick {
+pub fn freeze(screens: &[Screen]) -> Result<Vec<rune::Pixels>, String> {
+    if !runeshot_macos::can_freeze() {
+        return Ok(vec![]);
+    }
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = screens
+            .iter()
+            .map(|screen| {
+                scope.spawn(move || {
+                    let NativeDisplayId::MacOS(id) = screen.id else {
+                        return Err("Unknown display.");
+                    };
+                    let w = (screen.size.0 as f32 * screen.scale).round() as u32;
+                    let h = (screen.size.1 as f32 * screen.scale).round() as u32;
+                    let data = runeshot_macos::snapshot(id, w, h)
+                        .ok_or("Couldn’t freeze the screen. Check Screen Recording access.")?;
+                    let pixels = rune::Pixels::new();
+                    pixels.set(w, h, data);
+                    Ok(pixels)
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .map(|w| {
+                w.join()
+                    .unwrap_or(Err("Screen capture interrupted."))
+                    .map_err(str::to_owned)
+            })
+            .collect()
+    })
+}
+
+impl Area {
+    pub fn crop(
+        self,
+        pixels: &rune::Pixels,
+        label: &'static str,
+    ) -> Result<crate::capture::Shot, String> {
+        let image = pixels
+            .with_rgba(|w, h, bytes| {
+                let x = |p: u32| (p as u64 * w as u64 / self.screen.size.0 as u64) as u32;
+                let y = |p: u32| (p as u64 * h as u64 / self.screen.size.1 as u64) as u32;
+                let rect = self.frame;
+                let (left, top) = (x(rect.x), y(rect.y));
+                let (right, bottom) = (x(rect.right()), y(rect.bottom()));
+                if right > w || bottom > h || right <= left || bottom <= top {
+                    return None;
+                }
+                let mut out = image::RgbaImage::new(right - left, bottom - top);
+                for (i, dst) in out
+                    .chunks_exact_mut((right - left) as usize * 4)
+                    .enumerate()
+                {
+                    let offset = ((top as usize + i) * w as usize + left as usize) * 4;
+                    dst.copy_from_slice(&bytes[offset..offset + dst.len()]);
+                }
+                Some(out)
+            })
+            .flatten()
+            .ok_or("Invalid area selection.")?;
+        let png = crate::Document::encode_png(&image)?;
+        Ok(crate::capture::Shot {
+            doc: crate::Document::from_image(image, label),
+            png,
+        })
+    }
+}
+pub fn pick(
+    app: &AppHandle<State>,
+    screens: &[Screen],
+    frozen: &[rune::Pixels],
+    precision: bool,
+) -> Pick {
     if screens.is_empty() {
         return Err("No display available for area selection.".into());
     }
     let (tx, rx) = mpsc::channel();
     let mut panels = Vec::new();
-    for &screen in screens {
+    for (i, &screen) in screens.iter().enumerate() {
+        let image = frozen.get(i).cloned();
         let result = tx.clone();
         let panel = app.overlay(move || {
             let spec = OverlaySpec {
@@ -319,7 +411,9 @@ pub fn pick(app: &AppHandle<State>, screens: &[Screen], precision: bool) -> Pick
                     let _ = s.result.send(Err("Area selection is unavailable.".into()));
                 }
             });
-            (spec, Picker::new(screen, precision, result))
+            let mut picker = Picker::new(screen, precision, result);
+            picker.frozen = image;
+            (spec, picker)
         });
         panel.show();
         panels.push(panel);
@@ -380,7 +474,7 @@ pub fn check_picker(app: rune::App<State>) {
         let displays = screens();
         std::thread::spawn(move || {
             for precision in [false, true] {
-                let result = pick(&owner, &displays, precision);
+                let result = pick(&owner, &displays, &[], precision);
                 eprintln!("Picker smoke result {result:?}");
                 if !matches!(
                     result,
@@ -421,6 +515,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn frozen_crop_is_local_retina_and_contains_only_the_selection() {
+        let src = rune::Pixels::new();
+        let image =
+            image::RgbaImage::from_fn(1920, 1200, |x, y| image::Rgba([x as u8, y as u8, 1, 255]));
+        src.set(1920, 1200, image.into_raw());
+        let shot = Area {
+            screen: screen(),
+            frame: Frame {
+                x: 10,
+                y: 15,
+                w: 23,
+                h: 35,
+            },
+        }
+        .crop(&src, "Area")
+        .unwrap();
+        assert_eq!(shot.doc.source.size(), (46, 70));
+        let out = image::load_from_memory(&shot.png).unwrap().to_rgba8();
+        assert_eq!(out.get_pixel(0, 0).0, [20, 30, 1, 255]);
+        assert_eq!(out.get_pixel(45, 69).0, [65, 99, 1, 255]);
+        assert!(!shot.doc.can_undo());
+    }
     #[test]
     fn quick_drag_releases_in_global_points_and_tracks_the_display() {
         let (tx, rx) = mpsc::channel();

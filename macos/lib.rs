@@ -101,3 +101,17 @@ fn first_registration_stays_available_when_macos_has_no_record() {
     assert_eq!(LoginItem::from_status(2), LoginItem::NeedsApproval);
     assert_eq!(LoginItem::from_status(-1), LoginItem::Unavailable);
 }
+
+unsafe extern "C" {
+    #[link_name = "rs_can_freeze"]
+    pub safe fn can_freeze() -> bool;
+    fn rs_snapshot(display: u32, width: u32, height: u32, rgba: *mut u8) -> bool;
+}
+pub fn snapshot(display: u32, width: u32, height: u32) -> Option<Vec<u8>> {
+    if !(1..=8192).contains(&width) || !(1..=8192).contains(&height) {
+        return None;
+    }
+    let mut rgba = vec![0; width as usize * height as usize * 4];
+    // SAFETY: rs_snapshot synchronously copies exactly width*height*4 bytes on success.
+    unsafe { rs_snapshot(display, width, height, rgba.as_mut_ptr()) }.then_some(rgba)
+}

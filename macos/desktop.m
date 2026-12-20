@@ -83,3 +83,53 @@ void rs_review_login(void) {
         [SMAppService openSystemSettingsLoginItems];
     }
 }
+
+#import <ScreenCaptureKit/ScreenCaptureKit.h>
+bool rs_can_freeze(void) {
+    if (@available(macOS 14, *)) return true;
+    return false;
+}
+
+// Only the worker waits. Blocks retain their own storage, so a late callback
+// cannot write into the Rust slice after timeout.
+bool rs_snapshot(uint32_t display, uint32_t width, uint32_t height, void *out) {
+    if (NSThread.isMainThread) return false;
+    if (@available(macOS 14, *)) {
+        @autoreleasepool {
+            dispatch_semaphore_t done = dispatch_semaphore_create(0);
+            __block NSData *result = nil;
+            [SCShareableContent getShareableContentExcludingDesktopWindows:NO onScreenWindowsOnly:YES completionHandler:^(SCShareableContent *content, NSError *error) {
+                if (error) { dispatch_semaphore_signal(done); return; }
+                for (SCDisplay *screen in content.displays) {
+                    if (screen.displayID != display) continue;
+                    SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:screen excludingWindows:@[]];
+                    SCStreamConfiguration *config = [SCStreamConfiguration new];
+                    config.width = width;
+                    config.height = height;
+                    config.showsCursor = NO;
+                    config.colorSpaceName = kCGColorSpaceSRGB;
+                    [SCScreenshotManager captureImageWithFilter:filter configuration:config completionHandler:^(CGImageRef img, NSError *failure) {
+                        if (img && !failure) {
+                            NSMutableData *data = [NSMutableData dataWithLength:(size_t)width*height*4];
+                            CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+                            CGContextRef ctx = CGBitmapContextCreate(data.mutableBytes,width,height,8,width*4,space,kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big);
+                            CGColorSpaceRelease(space);
+                            if (ctx) {
+                                CGContextDrawImage(ctx,CGRectMake(0,0,width,height),img);
+                                CGContextRelease(ctx);
+                                result = data;
+                            }
+                        }
+                        dispatch_semaphore_signal(done);
+                    }];
+                    return;
+                }
+                dispatch_semaphore_signal(done);
+            }];
+            if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 8*NSEC_PER_SEC)) || !result) return false;
+            memcpy(out, result.bytes, result.length);
+            return true;
+        }
+    }
+    return false;
+}
