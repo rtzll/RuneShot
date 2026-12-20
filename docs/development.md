@@ -51,14 +51,19 @@ cargo run --locked -- --script scripts/regions.json --snap target/regions.png --
 
 Quit other copies before running a live build so the shortcuts are available. Use `cargo run --locked --release` for normal development. In a debug build, `cargo run --locked -- --preview-sample` opens a floating sample preview. `cargo run --locked -- --check-picker` simulates selection and dismissal without recording your screen.
 
+Run `cargo run --locked -- --check-shortcuts` with other copies of RuneShot closed. The debug probe temporarily registers all eight configured bindings, attempts a conflicting change, checks the original registration and releases them. It leaves preferences unchanged.
+
 ## Code layout
 
-- [main.rs](../src/main.rs) owns session history, shortcuts and background jobs. [ui.rs](../src/ui.rs) draws the capture window and editor.
-- [area.rs](../src/area.rs) handles display coordinates and selection. [capture.rs](../src/capture.rs) wraps the macOS screenshot command.
-- [desktop.rs](../src/desktop.rs), [quick_look.rs](../src/quick_look.rs) and [drag.rs](../src/drag.rs) manage the preview stack, enlarged previews and PNG drops.
-- [document.rs](../src/document.rs), [selection.rs](../src/selection.rs) and [effects.rs](../src/effects.rs) implement reversible edits, handles and flattened exports.
-- [ocr.rs](../src/ocr.rs) pipes the exported image to a [Swift helper](../src/recognize.swift) that runs Apple Vision. [macos](../macos) contains the Rust and Objective-C system integrations.
+- [main.rs](../src/main.rs) owns session state and dispatches jobs. [ui.rs](../src/ui.rs) builds Rune views. [settings.rs](../src/settings.rs), [shortcuts.rs](../src/shortcuts.rs) and [brushes.rs](../src/brushes.rs) manage preferences. Keep shortcut names and defaults in the command table.
+- [area.rs](../src/area.rs) handles display-local selection, frozen frames and the loupe. [capture.rs](../src/capture.rs) wraps the system screenshot command. [scroll.rs](../src/scroll.rs) registers overlapping frames and rejects ambiguous matches. ScreenCaptureKit, native text rendering and login items live in [macos](../macos).
+- [desktop.rs](../src/desktop.rs), [quick_look.rs](../src/quick_look.rs), [pin.rs](../src/pin.rs) and [drag.rs](../src/drag.rs) manage preview windows and file transfers. Use stable preview IDs across asynchronous callbacks because the stack can change mid-operation.
+- [document.rs](../src/document.rs) stores source pixels and reversible edits. Its snapshot method copies the visible marks and shares the immutable source for background work. [history.rs](../src/history.rs) serializes and expires optional disk copies.
+- [selection.rs](../src/selection.rs), [label.rs](../src/label.rs) and [effects.rs](../src/effects.rs) work in source pixels. [viewport.rs](../src/viewport.rs) maps those pixels into the editor. [compare.rs](../src/compare.rs) provides a temporary overlay. [combine.rs](../src/combine.rs) and [backdrop.rs](../src/backdrop.rs) create new documents.
+- [ocr.rs](../src/ocr.rs) pipes flattened images to a [Swift helper](../src/recognize.swift). Vision returns JSON with text and normalized word boxes. [live_text.rs](../src/live_text.rs) orders the words for selection. [sensitive.rs](../src/sensitive.rs) suggests masks and commits accepted groups as one undoable edit.
 
-## README footage
+## Demo footage
 
-The four silent loops in [assets/demo](../assets/demo) use original illustrations and a fictional ticket. HyperFrames choreographs the pointer and transitions. The region editor and adjustable picker use footage from the app with scripted input. The note and message field are sample destinations. Building or testing RuneShot does not require the animation tools.
+The [README](../README.md) and [gallery](demos.md) use the GIF and MP4 pairs in [assets/demo](../assets/demo). Use a Markdown image linked to the MP4 so local previews can play the GIF. The ten gallery clips are silent six-second loops at 640 × 360 for GIF and 1920 × 1080 for video.
+
+The artwork and ferry tickets are fictional. The editor, picker and preview sequences use Rune views with scripted input. HyperFrames choreographs the pointer and transitions. The desktop, pin movement, scrolling content and destination fields are staged. Building and testing RuneShot does not require HyperFrames.
