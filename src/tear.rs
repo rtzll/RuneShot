@@ -5,6 +5,8 @@ use serde_json::Value;
 use std::marker::PhantomData;
 use tear_host::{Choice, Failure, Host, HostCtx, Hosts, Test, TestInfo, World};
 
+mod editor;
+
 pub(crate) trait Scenario: Send + Sized + 'static {
     const ID: &'static str;
     type Action: Serialize + DeserializeOwned + Send;
@@ -71,8 +73,9 @@ fn serve() {
     {
         return;
     }
-    tear_host::serve_tests(vec![Box::new(Model::<crate::desktop::tear::Stack>(
-        PhantomData,
-    ))])
+    tear_host::serve_tests(vec![
+        Box::new(Model::<crate::desktop::tear::Stack>(PhantomData)),
+        Box::new(Model::<editor::Editor>(PhantomData)),
+    ])
     .unwrap();
 }
