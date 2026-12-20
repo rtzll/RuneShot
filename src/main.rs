@@ -7,6 +7,7 @@ mod desktop;
 mod document;
 mod drag;
 mod effects;
+mod history;
 mod icons;
 mod label;
 mod live_text;
@@ -65,6 +66,7 @@ impl CardState {
 }
 
 struct Entry {
+    archive: Option<u128>,
     doc: Document,
     // A card keeps its identity as newer documents move this entry down the history.
     preview: CardState,
@@ -88,6 +90,7 @@ struct State {
     dropped_files: drag::DroppedFiles,
     sample: Document,
     documents: Vec<Entry>,
+    archive: Option<history::Archive>,
     index: usize,
     home: bool,
     delay: u64,
@@ -127,6 +130,7 @@ impl State {
             queued_exports: VecDeque::new(),
             dropped_files: drag::DroppedFiles::default(),
             sample: Document::decode(SAMPLE, "Sample").expect("bundled sample"),
+            archive: None,
             documents: vec![],
             index: 0,
             home: true,
@@ -165,7 +169,19 @@ impl State {
         let preview = preview.map_or(CardState::Hidden, |id| {
             CardState::Ready(id, doc.source.clone())
         });
-        self.documents.insert(0, Entry { doc, preview });
+        let archive = if preview.id().is_some() {
+            self.archive.as_ref().map(|a| a.add(&doc))
+        } else {
+            None
+        };
+        self.documents.insert(
+            0,
+            Entry {
+                doc,
+                preview,
+                archive,
+            },
+        );
         self.documents.truncate(HISTORY);
         self.index = 0;
         self.show(false);
@@ -207,6 +223,9 @@ impl State {
         if entry.doc.undo_depth() != before {
             self.edit_generation = self.edit_generation.wrapping_add(1);
             self.reading = None;
+            if let (Some(a), Some(key)) = (&self.archive, entry.archive) {
+                a.update(key, &entry.doc);
+            }
             let visible = entry.preview.id().is_some();
             entry.preview = CardState::Changed;
             if visible {
@@ -425,6 +444,9 @@ impl State {
                     stack.set_auto_dismiss(timed, tx);
                 }
             });
+        }
+        if self.preferences.days != prefs.days && !rune::is_headless() {
+            self.configure_history(prefs.days)
         }
         self.preferences = prefs;
         self.update_menu();
@@ -960,7 +982,10 @@ fn main() {
         .titlebar(Titlebar::new(ui::TITLE))
         .color_scheme(ColorScheme::Dark)
         .on_key_capture(keys)
-        .on_quit(|s, _| s.dropped_files = drag::DroppedFiles::default())
+        .on_quit(|s, _| {
+            s.archive.take();
+            s.dropped_files = drag::DroppedFiles::default()
+        })
         .on_focus(|s, on, _| {
             s.focused = on;
             s.update_visibility();

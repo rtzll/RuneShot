@@ -66,6 +66,7 @@ impl Corner {
 pub struct Preferences {
     pub corner: Corner,
     pub auto_dismiss: bool,
+    pub days: u8,
     folder: Option<PathBuf>,
 }
 
@@ -77,6 +78,10 @@ impl Preferences {
             let index = defaults.integerForKey(ns_string!("PreviewCorner"));
             Self {
                 corner: Corner::ALL.get(index as usize).copied().unwrap_or_default(),
+                days: match defaults.integerForKey(ns_string!("HistoryDays")) {
+                    d @ (1 | 7 | 30) => d as u8,
+                    _ => 0,
+                },
                 auto_dismiss: defaults.boolForKey(ns_string!("AutoDismissPreviews")),
                 folder: defaults
                     .URLForKey(ns_string!("SaveFolder"))
@@ -91,6 +96,7 @@ impl Preferences {
         #[cfg(target_os = "macos")]
         {
             let defaults = NSUserDefaults::standardUserDefaults();
+            defaults.setInteger_forKey(self.days as isize, ns_string!("HistoryDays"));
             defaults.setInteger_forKey(self.corner as isize, ns_string!("PreviewCorner"));
             defaults.setBool_forKey(self.auto_dismiss, ns_string!("AutoDismissPreviews"));
             if let Some(path) = &self.folder {
@@ -210,7 +216,7 @@ impl Settings {
     }
 }
 
-const SIZE: (f32, f32) = (440., 408.);
+const SIZE: (f32, f32) = (440., 482.);
 const TITLE: f32 = 44.;
 
 pub fn attach(app: &mut App<State>, prefs: Preferences) -> AppHandle<Settings> {
@@ -469,7 +475,12 @@ fn view(s: &Settings, _: &mut Cx<Settings>) -> El {
                 .child(line())
                 .child(saving)
                 .child(line())
-                .child(login_row(s))
+                .child(login_row(s)).child(line()).child(row().w_full().h(74.).px(16.).center_y()
+                    .child(section("Local history","Last six captures · Off clears disk copies"))
+                    .child(spacer()).child(ui::button("history-days","History retention").size(90.,30.).fill(Color::WHITE.alpha(0.08))
+                        .help("Cycle through Off, 1 day, 7 days and 30 days. History stores flattened PNGs.")
+                        .child(label(match prefs.days{0=>"Off",1=>"1 day",7=>"7 days",_=>"30 days"}))
+                        .on_press_tx(|s:&mut Settings,tx|{s.prefs.days=match s.prefs.days{0=>1,1=>7,7=>30,_=>0};s.apply(tx)})))
                 .child(line())
                 .child(
                     ui::button("shortcuts", "Keyboard shortcuts")
