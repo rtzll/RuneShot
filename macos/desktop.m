@@ -111,7 +111,11 @@ bool rs_snapshot(uint32_t display, uint32_t width, uint32_t height, void *out) {
                 if (error) { dispatch_semaphore_signal(done); return; }
                 for (SCDisplay *screen in content.displays) {
                     if (screen.displayID != display) continue;
-                    SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:screen excludingWindows:@[]];
+                    NSMutableArray *own = [NSMutableArray array];
+                    for (SCRunningApplication *app in content.applications) {
+                        if (app.processID == NSProcessInfo.processInfo.processIdentifier) [own addObject:app];
+                    }
+                    SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:screen excludingApplications:own exceptingWindows:@[]];
                     SCStreamConfiguration *config = [SCStreamConfiguration new];
                     config.width = width;
                     config.height = height;

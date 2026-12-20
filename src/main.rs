@@ -13,6 +13,7 @@ mod ocr;
 mod pin;
 #[cfg(target_os = "macos")]
 mod quick_look;
+mod scroll;
 mod selection;
 mod settings;
 mod ui;
@@ -75,6 +76,7 @@ struct State {
     tray: Option<rune::Tray>,
     preferences: Preferences,
     settings: Option<AppHandle<Settings>>,
+    scrolling: Option<scroll::Session>,
     pins: pin::Pins,
     next_id: u64,
     previews_visible: bool,
@@ -112,6 +114,7 @@ impl State {
             tray: None,
             preferences: Preferences::default(),
             settings: None,
+            scrolling: None,
             pins: pin::Pins::default(),
             next_id: 0,
             previews_visible: false,
@@ -960,6 +963,7 @@ fn main() {
             s.return_edits();
             s.update_visibility();
         })
+        .global_shortcut("ctrl+shift+0", |s, _| s.scroll_capture())
         .global_shortcut("ctrl+shift+9", |s, _| s.restore_last())
         .global_shortcut("ctrl+shift+8", |s, _| s.capture(Mode::Precision))
         .global_shortcut("ctrl+shift+7", |s, _| s.repeat_area())

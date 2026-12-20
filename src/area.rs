@@ -330,12 +330,28 @@ pub fn freeze(screens: &[Screen]) -> Result<Vec<rune::Pixels>, String> {
 }
 
 impl Area {
+    pub fn sample(self) -> Result<image::RgbaImage, String> {
+        let images = freeze(&[self.screen])?;
+        self.extract(
+            images
+                .first()
+                .ok_or("Scrolling capture requires macOS 14.")?,
+        )
+    }
     pub fn crop(
         self,
         pixels: &rune::Pixels,
         label: &'static str,
     ) -> Result<crate::capture::Shot, String> {
-        let image = pixels
+        let image = self.extract(pixels)?;
+        let png = crate::Document::encode_png(&image)?;
+        Ok(crate::capture::Shot {
+            doc: crate::Document::from_image(image, label),
+            png,
+        })
+    }
+    fn extract(self, pixels: &rune::Pixels) -> Result<image::RgbaImage, String> {
+        pixels
             .with_rgba(|w, h, bytes| {
                 let x = |p: u32| (p as u64 * w as u64 / self.screen.size.0 as u64) as u32;
                 let y = |p: u32| (p as u64 * h as u64 / self.screen.size.1 as u64) as u32;
@@ -356,12 +372,7 @@ impl Area {
                 Some(out)
             })
             .flatten()
-            .ok_or("Invalid area selection.")?;
-        let png = crate::Document::encode_png(&image)?;
-        Ok(crate::capture::Shot {
-            doc: crate::Document::from_image(image, label),
-            png,
-        })
+            .ok_or_else(|| "Invalid area selection.".to_string())
     }
 }
 pub fn pick(
