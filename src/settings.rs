@@ -540,6 +540,45 @@ mod tests {
     use crate::tests::click;
     use rune::{Env, FileDialogKind, Runtime};
 
+    #[tear_pbt::test(runs = 12)]
+    fn cancelling_dialogs_and_recording_leaves_other_preferences_alone(steps: [u8; 6]) {
+        let mut rt = Runtime::new(Settings::default(), view, SIZE, Env::default());
+        rt.frame(0.);
+        let mut expected = Preferences::default();
+        for step in steps {
+            match step % 5 {
+                0 => {
+                    let corner = Corner::ALL[usize::from(step / 5) % 4];
+                    click(&mut rt, corner.name());
+                    expected.corner = corner;
+                }
+                1 => {
+                    click(&mut rt, "auto-dismiss");
+                    expected.auto_dismiss = !expected.auto_dismiss;
+                }
+                2 => {
+                    click(&mut rt, "choose");
+                    rt.resolve_file_dialog(None).unwrap();
+                }
+                3 => {
+                    click(&mut rt, "history-days");
+                    rt.resolve_popup(None).unwrap();
+                }
+                _ => {
+                    let commands = &crate::shortcuts::COMMANDS;
+                    let i = usize::from(step / 5) % commands.len();
+                    click(&mut rt, "shortcuts");
+                    click(&mut rt, commands[i].id);
+                    assert_eq!(rt.state.recording, Some(i));
+                    click(&mut rt, "done");
+                    assert!(rt.state.recording.is_none());
+                }
+            }
+            rt.frame(0.25);
+            assert_eq!(rt.state.prefs, expected);
+        }
+    }
+
     #[test]
     fn retention_requires_an_explicit_choice_and_cancel_preserves_it() {
         let mut rt = Runtime::new(Settings::default(), view, SIZE, Env::default());

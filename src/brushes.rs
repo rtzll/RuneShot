@@ -49,6 +49,31 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tear_pbt::test(runs = 48)]
+    fn switching_tools_restores_each_saved_style(changes: Vec<(u8, u8, u8)>) {
+        let doc = crate::Document::from_image(image::RgbaImage::new(1, 1), "Sample");
+        let mut s = State::with_sample(doc);
+        let mut expected = [None; Tool::ALL.len()];
+        for (index, color, weight) in changes {
+            let i = usize::from(index) % Tool::ALL.len();
+            s.use_brush(Tool::ALL[i]);
+            if let Some(previous) = expected[i] {
+                assert_eq!((s.color, s.weight), previous);
+            }
+            s.set_brush(usize::from(color) % COLORS.len(), usize::from(weight % 3));
+            expected[i] = Some((s.color, s.weight));
+        }
+        let stored = serde_json::to_string(&s.brushes).unwrap();
+        s.brushes = serde_json::from_str(&stored).unwrap();
+        for (tool, style) in Tool::ALL.into_iter().zip(expected) {
+            if let Some(pair) = style {
+                s.use_brush(tool);
+                assert_eq!((s.color, s.weight), pair);
+            }
+        }
+    }
+
     #[test]
     fn brush_choices_survive_roundtrip_and_ignore_invalid_values() {
         let mut s = State::new();
