@@ -565,7 +565,7 @@ impl State {
                     if action == Action::Copy {
                         self.copy_document(doc, Some(id));
                     } else if action == Action::Text {
-                        self.recognize_text(doc, Some(id));
+                        self.recognize_text(doc, Some(id), false);
                     } else {
                         self.quick_save(doc, id);
                     }
@@ -779,16 +779,32 @@ impl State {
         if self.home || self.busy.is_some() || self.pending.is_some() {
             return;
         }
-        self.recognize_text(self.current().clone(), None);
+        self.recognize_text(self.current().clone(), None, false);
     }
 
-    fn recognize_text(&mut self, doc: Document, origin: Option<u64>) {
+    fn copy_markdown(&mut self, tx: &mut Tx) {
+        if self.home || self.busy.is_some() || self.pending.is_some() {
+            return;
+        }
+        if let Some(r) = &self.reading
+            && !r.text().is_empty()
+        {
+            self.busy = Some(Job::Text);
+            self.text_recognized(Ok(ocr::markdown(&r.text())), None, tx);
+        } else {
+            self.recognize_text(self.current().clone(), None, true)
+        }
+    }
+    fn recognize_text(&mut self, doc: Document, origin: Option<u64>, markdown: bool) {
         let Some(app) = self.app.clone() else { return };
         self.busy = Some(Job::Text);
         self.status.clear();
         thread::spawn(move || {
             // Use the flattened export so cropped or blacked-out content never reaches OCR.
-            let result = doc.png().and_then(|png| ocr::recognize(&png));
+            let result = doc
+                .png()
+                .and_then(|png| ocr::recognize(&png))
+                .map(|t| if markdown { ocr::markdown(&t) } else { t });
             app.update(move |s, tx| s.text_recognized(result, origin, tx));
         });
     }
@@ -928,6 +944,7 @@ fn keys(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Command('o') => s.open(tx),
         Key::Command('v') => s.paste(tx),
         Key::Command('s') if !s.home => s.save(tx),
+        Key::Command('m') if !s.home && event.mods.shift => s.copy_markdown(tx),
         Key::Command('c') if !s.home && event.mods.shift => s.copy_text(),
         Key::Command('c') if !s.home => s.copy(),
         Key::Command('z') if !s.home => s.edit(if event.mods.shift {

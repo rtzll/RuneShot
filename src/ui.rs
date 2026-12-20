@@ -154,7 +154,7 @@ fn top(s: &State, inset: f32, w: f32) -> El {
     .child(
         button("copy-text", "Copy text")
             .size(30., 29.)
-            .help("Copy text  ⇧⌘C · Option-click to select words  L")
+            .help("Copy text  ⇧⌘C · Select words  L · Copy Markdown  ⇧⌘M")
             .child(export_icon(&COPY_TEXT, confirmed == Some(Job::Text), 17.))
             .opacity(if s.busy == Some(Job::Text) { 0.62 } else { 1. })
             .on_press_tx(|s: &mut State, tx| {

@@ -5,6 +5,17 @@ use std::process::{Command, Stdio};
 pub const EMPTY: &str = "No text found";
 const FAILURE: &str = "Couldn’t read text from this image.";
 
+/// Use a longer fence than any literal run of backticks in the source.
+pub fn markdown(text: &str) -> String {
+    let longest = text
+        .split(|c| c != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or_default();
+    let fence = "`".repeat((longest + 1).max(3));
+    format!("{fence}\n{}\n{fence}", text.trim_end_matches('\n'))
+}
+
 pub fn recognize(png: &[u8]) -> Result<String, String> {
     scan(png).map(|r| r.text)
 }
@@ -56,6 +67,11 @@ mod tests {
         capture,
         document::{Mark, Tool},
     };
+
+    #[test]
+    fn markdown_preserves_indentation_and_nested_fences() {
+        assert_eq!(markdown("  hello\n```\n"), "````\n  hello\n```\n````")
+    }
 
     #[test]
     #[ignore = "requires macOS Vision and the home screenshot from docs/development.md"]

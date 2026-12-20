@@ -13,7 +13,7 @@ impl Selection {
         self.range
             .is_some_and(|(a, b)| (a.min(b)..=a.max(b)).contains(&i))
     }
-    fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let mut line = None;
         let mut s = String::new();
         for (i, w) in self.words.iter().enumerate() {
