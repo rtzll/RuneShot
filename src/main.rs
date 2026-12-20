@@ -1050,6 +1050,11 @@ fn main() {
         area::check_picker(App::new(spec));
         return;
     }
+    #[cfg(debug_assertions)]
+    if std::env::args().any(|arg| arg == "--check-shortcuts") {
+        shortcuts::check(App::new(spec));
+        return;
+    }
     let mut app = App::new(spec)
         .prewarm_effects(rune::PrewarmEffects::BACKDROP_BLUR)
         .titlebar(Titlebar::new(ui::TITLE))

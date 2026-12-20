@@ -196,16 +196,7 @@ fn capture_button(s: &State, mode: Mode, glyph: &'static Icon, title: &'static s
         .child(icon(glyph, 17.).color(color(if primary { ACCENT } else { 0xdadade })))
         .child(type_(title, 13., 490., WHITE))
         .child(spacer())
-        .child(type_(
-            s.shortcuts.label(match mode {
-                Mode::Area => 0,
-                Mode::Window => 4,
-                _ => 6,
-            }),
-            12.,
-            460.,
-            0xc2c2cb,
-        ))
+        .child(type_(s.shortcuts.capture_label(mode), 12., 460., 0xc2c2cb))
 }
 
 pub fn marquee(w: f32, h: f32, rect: [f32; 4], size: (u32, u32)) -> El {

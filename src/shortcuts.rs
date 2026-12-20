@@ -73,18 +73,33 @@ fn name(i: usize) -> String {
 }
 #[derive(Clone)]
 pub struct Bindings {
-    chords: [Shortcut; 8],
-    ids: [Option<ShortcutId>; 8],
+    chords: [Shortcut; COMMANDS.len()],
+    ids: [Option<ShortcutId>; COMMANDS.len()],
 }
 impl Default for Bindings {
     fn default() -> Self {
         Self {
             chords: std::array::from_fn(default_key),
-            ids: [None; 8],
+            ids: [None; COMMANDS.len()],
         }
     }
 }
 impl Bindings {
+    pub fn capture_label(&self, mode: Mode) -> String {
+        let id = match mode {
+            Mode::Area => "area",
+            Mode::Precision => "precision",
+            Mode::Window => "window",
+            Mode::Region(_) => "repeat",
+            Mode::Text => "text",
+            Mode::Screen => "screen",
+        };
+        let index = COMMANDS
+            .iter()
+            .position(|c| c.id == id)
+            .expect("capture command");
+        self.label(index)
+    }
     pub fn label(&self, i: usize) -> String {
         self.chords[i].menu_keycaps().join("")
     }
@@ -263,6 +278,39 @@ pub fn view(s: &Settings) -> El {
         })),
     )
 }
+/// Exercise the same native registration path as startup without saving
+/// preferences, taking a screenshot or requiring accessibility access.
+#[cfg(debug_assertions)]
+pub fn check(app: rune::App<State>) {
+    let app = app.windowless().accessory().keep_running();
+    let owner = app.handle();
+    app.handle().update(move |s, _| {
+        s.install_shortcuts(&owner);
+        let bindings = &mut s.shortcuts;
+        if bindings.ids.iter().any(Option::is_none) {
+            eprintln!("Shortcut registration failed: {}", s.status);
+            std::process::exit(1);
+        }
+        let first = bindings.chords[0].clone();
+        let other = bindings.chords[1].clone();
+        let original = bindings.ids[0];
+        assert!(bindings.replace(&owner, 0, other).is_err());
+        assert_eq!(bindings.ids[0], original);
+        assert_eq!(bindings.chords[0], first);
+        for id in bindings.ids.iter().flatten() {
+            owner
+                .unregister_shortcut(*id)
+                .expect("release registered shortcut");
+        }
+        eprintln!(
+            "Registered and released {} shortcuts. Conflict preserved the original binding.",
+            COMMANDS.len()
+        );
+        owner.quit();
+    });
+    app.run()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

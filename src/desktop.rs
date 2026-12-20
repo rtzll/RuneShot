@@ -605,7 +605,13 @@ fn stack_view(s: &Preview, cx: &mut Cx<Preview>, width: f32, height: f32) -> El 
                     .drag_out(move |p: &Preview| p.drag_item(id, (w, h)))
                     .on_drag_start(move |p: &mut Preview, tx| p.start_drag(id, tx))
                     .on_drag_end(move |p: &mut Preview, outcome, tx| p.end_drag(id, outcome, tx))
-                    .on_press_tx(move |s: &mut Preview, tx| if tx.mods().cmd{s.toggle(id,tx)}else{s.dispatch(id, Action::Edit, tx)}),
+                    .on_press_tx(move |s: &mut Preview, tx| {
+                        if tx.mods().cmd {
+                            s.toggle(id, tx)
+                        } else {
+                            s.dispatch(id, Action::Edit, tx)
+                        }
+                    }),
             );
         if card.phase != Phase::Dragging
             && (pinned.is_some() || matches!(card.phase, Phase::Hover | Phase::Pending(_)))
@@ -827,16 +833,16 @@ pub fn tray(app: AppHandle<State>, auto_dismiss: bool) -> Option<Tray> {
     Tray::new(spec, move |event| match event {
         TrayEvent::Activate { .. } => app.open(),
         TrayEvent::Menu(id) => match id.as_str() {
-            key if crate::shortcuts::command(key).is_some() => {
-                let run = crate::shortcuts::command(key).unwrap().run;
-                app.update(move |s, _| run(s))
-            }
             "dismiss" => app.update(|s, _| s.dismiss_all()),
             "auto-dismiss" => app.update(toggle_auto_dismiss),
             "open" => app.open(),
             "settings" => app.update(|s, _| s.open_settings()),
             "quit" => app.quit(),
-            _ => {}
+            key => {
+                if let Some(command) = crate::shortcuts::command(key) {
+                    app.update(move |s, _| (command.run)(s))
+                }
+            }
         },
         _ => {}
     })
