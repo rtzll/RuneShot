@@ -10,6 +10,7 @@ pub struct Selection {
     pub active: Option<usize>,
     pub hover: Option<Hit>,
     pub adjusting: Option<Hit>,
+    pub guides: [Option<f32>; 2],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -211,13 +212,25 @@ impl State {
                 active: target.map(|h| h.index),
                 hover: target,
                 adjusting: target,
+                guides: [None; 2],
             };
         }
         let Some(hit) = self.selection.adjusting else {
             return false;
         };
         let delta = [(d.dx / scale).round(), (d.dy / scale).round()];
-        let next = adjusted(&self.current().edits[hit.index], frame, hit.corner, delta);
+        let mut next = adjusted(&self.current().edits[hit.index], frame, hit.corner, delta);
+        self.selection.guides = [None; 2];
+        if hit.corner.is_none()
+            && !tx.mods().ctrl
+            && !matches!(next.tool, crate::Tool::Redact | crate::Tool::Arrow)
+        {
+            let (shift, guides) = snap(&next, hit.index, &self.current().edits, scale, frame);
+            next = adjusted(&next, frame, None, shift);
+            if d.phase != Phase::Up {
+                self.selection.guides = guides;
+            }
+        }
         if d.phase == Phase::Up {
             self.pending = None;
             self.selection.adjusting = None;
@@ -229,6 +242,46 @@ impl State {
         }
         true
     }
+}
+
+fn snap(
+    m: &Mark,
+    index: usize,
+    others: &[Mark],
+    scale: f32,
+    frame: Frame,
+) -> (Point, [Option<f32>; 2]) {
+    let anchors = |r: Frame| {
+        let [[x, y], _, [u, v], _] = r.corners();
+        [[x, (x + u) / 2., u], [y, (y + v) / 2., v]]
+    };
+    let from = anchors(m.bounds());
+    let mut shift = [0.; 2];
+    let mut guides = [None; 2];
+    for (i, other) in others.iter().enumerate() {
+        if i == index || !other.tool.region() {
+            continue;
+        }
+        let Some(bounds) = other.bounds().intersection(frame) else {
+            continue;
+        };
+        let to = anchors(bounds);
+        for axis in 0..2 {
+            for a in from[axis] {
+                for b in to[axis] {
+                    let delta = b - a;
+                    if delta.abs() * scale <= 4.
+                        && delta.fract() == 0.
+                        && (guides[axis].is_none() || delta.abs() < f32::abs(shift[axis]))
+                    {
+                        shift[axis] = delta;
+                        guides[axis] = Some(b);
+                    }
+                }
+            }
+        }
+    }
+    (shift, guides)
 }
 
 fn arrow_hit(m: &Mark, index: usize, [x, y]: Point, scale: f32) -> Option<Hit> {
@@ -252,6 +305,22 @@ fn arrow_hit(m: &Mark, index: usize, [x, y]: Point, scale: f32) -> Option<Hit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn snap_uses_screen_distance_and_ignores_self() {
+        let mut m = Mark::start(crate::Tool::Box, 0, 1., [12., 18.]);
+        m.extend([32., 38.]);
+        let mut other = m.clone();
+        other.points = vec![[10., 60.], [30., 80.]];
+        let f = Frame {
+            x: 0,
+            y: 0,
+            w: 100,
+            h: 100,
+        };
+        let marks = [m.clone(), other];
+        assert_eq!(snap(&m, 0, &marks, 1., f).0, [-2., 0.]);
+        assert_eq!(snap(&m, 0, &marks, 3., f).1, [None, None]);
+    }
     #[test]
     fn arrow_ends_preserve_direction_and_horizontal_lines_move() {
         let mut m = Mark::start(crate::Tool::Arrow, 0, 2., [80., 40.]);

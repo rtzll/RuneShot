@@ -495,6 +495,12 @@ fn region_controls(s: &State, frame: Frame, scale: f32, w: f32, h: f32) -> Optio
     let active = selection.active == Some(i);
     let ink = color(ACCENT);
     let mut shape = Shape::new();
+    if let Some(x) = selection.guides[0] {
+        shape = shape.rect([(x - frame.x as f32) * scale, 0., 1., h], ink)
+    }
+    if let Some(y) = selection.guides[1] {
+        shape = shape.rect([0., (y - frame.y as f32) * scale, w, 1.], ink)
+    }
     if !active
         && let Some(index) = selection.active
         && let Some(r) = s.visible_marks().nth(index)?.bounds().intersection(frame)
