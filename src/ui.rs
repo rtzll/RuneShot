@@ -378,15 +378,15 @@ fn home(s: &State, w: f32, h: f32) -> El {
 
 fn tools(s: &State, available: f32) -> El {
     let (spacing, size, gap) = if available < 746. {
-        (0., 26., 3.)
+        (0., 23., 2.)
     } else if available < 885. {
-        (1., 28., 3.)
+        (1., 25., 3.)
     } else {
-        (3., 31., 6.)
+        (2., 29., 6.)
     };
     let mut strip = row().center().gap(spacing);
     for (tool, glyph) in Tool::ALL.into_iter().zip([
-        &ARROW, &BOX, &OVAL, &PEN, &HIGHLIGHT, &SPOTLIGHT, &PIXELATE, &REDACT, &CROP,
+        &ARROW, &NUMBER, &BOX, &OVAL, &PEN, &HIGHLIGHT, &SPOTLIGHT, &PIXELATE, &REDACT, &CROP,
     ]) {
         let active = s.tool == tool;
         strip = strip.child(
@@ -570,6 +570,7 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
         .child(image)
         .children(blocks)
         .child(canvas(shape).size(pw, ph).absolute(0., 0.))
+        .children(marks().filter_map(|m| m.label_view(f, scale)))
         .cursor(s.selection.cursor())
         .on_pointer_move_local(State::hover_region)
         .on_hover_change(|s: &mut State, over, _| {

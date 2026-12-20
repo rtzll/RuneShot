@@ -123,3 +123,37 @@ pub fn pointer() -> [f32; 2] {
     }
     [rs_pointer_x() as f32, rs_pointer_y() as f32]
 }
+
+pub fn line(
+    text: &str,
+    height: u32,
+    rgb: u32,
+    marker: bool,
+    backing: bool,
+) -> Option<(u32, Vec<u8>)> {
+    unsafe extern "C" {
+        fn rs_line(
+            text: *const std::ffi::c_char,
+            height: u32,
+            rgb: u32,
+            marker: bool,
+            backing: bool,
+            out: *mut u8,
+            capacity: usize,
+        ) -> u32;
+    }
+    let string = std::ffi::CString::new(text).ok()?;
+    if string.as_bytes().len() > 4096 {
+        return None;
+    }
+    // SAFETY: the string outlives both calls. The sizing pass does not
+    // write anything and the drawing pass checks the supplied capacity.
+    let render =
+        |out, len| unsafe { rs_line(string.as_ptr(), height, rgb, marker, backing, out, len) };
+    let width = render(std::ptr::null_mut(), 0);
+    if !(1..=8192).contains(&width) {
+        return None;
+    }
+    let mut buffer = vec![0; (width * height * 4) as usize];
+    (render(buffer.as_mut_ptr(), buffer.len()) == width).then_some((width, buffer))
+}

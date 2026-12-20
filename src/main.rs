@@ -6,6 +6,7 @@ mod document;
 mod drag;
 mod effects;
 mod icons;
+mod label;
 mod ocr;
 mod pin;
 #[cfg(target_os = "macos")]
@@ -222,7 +223,31 @@ impl State {
             } else {
                 ([2., 4., 7.][self.weight] * scale).max(1.)
             };
-            self.pending = Some(Mark::start(self.tool, COLORS[self.color].1, width, p));
+            let mut m = Mark::start(self.tool, COLORS[self.color].1, width, p);
+            if self.tool == Tool::Number {
+                m.width = ([24., 32., 44.][self.weight] * scale)
+                    .round()
+                    .clamp(8., 512.);
+                m.number(
+                    self.current()
+                        .edits
+                        .iter()
+                        .filter(|m| m.tool == Tool::Number)
+                        .count()
+                        + 1,
+                );
+                m.points[0] = [
+                    (p[0] - m.width / 2.).round().clamp(
+                        frame.x as f32,
+                        (frame.right() as f32 - m.width).max(frame.x as f32),
+                    ),
+                    (p[1] - m.width / 2.).round().clamp(
+                        frame.y as f32,
+                        (frame.bottom() as f32 - m.width).max(frame.y as f32),
+                    ),
+                ];
+            }
+            self.pending = Some(m);
         } else if let Some(mark) = &mut self.pending {
             mark.extend(p);
             if d.phase == Phase::Up {

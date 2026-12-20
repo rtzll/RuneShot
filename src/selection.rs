@@ -83,7 +83,9 @@ impl Frame {
 
 fn adjusted(mark: &Mark, frame: Frame, corner: Option<usize>, delta: Point) -> Mark {
     let mut next = mark.clone();
-    let bounds = mark.bounds().intersection(frame).unwrap();
+    let Some(bounds) = mark.bounds().intersection(frame) else {
+        return next;
+    };
     let result = bounds.adjusted(frame, corner, delta);
     if result != bounds {
         let [a, _, b, _] = result.corners();
@@ -104,7 +106,11 @@ impl State {
             if !m.tool.region() {
                 return None;
             }
-            m.bounds().intersection(frame)?.hit(i, point, scale)
+            let mut hit = m.bounds().intersection(frame)?.hit(i, point, scale)?;
+            if m.label.is_some() {
+                hit.corner = None;
+            }
+            Some(hit)
         };
         // A visible corner stays grabbable through an overlapping rectangle.
         self.selection

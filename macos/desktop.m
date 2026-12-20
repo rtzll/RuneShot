@@ -145,3 +145,44 @@ bool rs_snapshot(uint32_t display, uint32_t width, uint32_t height, void *out) {
 
 double rs_pointer_x(void) { return NSEvent.mouseLocation.x; }
 double rs_pointer_y(void) { return NSMaxY(NSScreen.screens.firstObject.frame)-NSEvent.mouseLocation.y; }
+
+#import <CoreText/CoreText.h>
+
+// Measure or draw a single typographic line. System fallback fonts support
+// mixed scripts. Drawing into a caller-owned buffer avoids a PNG round trip.
+uint32_t rs_line(const char *text, uint32_t height, uint32_t rgb, bool marker, bool backing, void *out, size_t capacity) {
+    @autoreleasepool {
+        NSString *string = [NSString stringWithUTF8String:text];
+        if (!string.length || height < 4 || height > 512) return 0;
+        CGFloat size = height * (marker ? (string.length > 2 ? .34 : .52) : .65);
+        NSFont *font = [NSFont systemFontOfSize:size weight:marker ? NSFontWeightBold : NSFontWeightSemibold];
+        CGFloat r = (rgb >> 16 & 255)/255., g = (rgb >> 8 & 255)/255., b = (rgb & 255)/255.;
+        CGFloat ink = (.2126*r + .7152*g + .0722*b > .62) ? .06 : 1.;
+        NSColor *color = marker ? [NSColor colorWithWhite:ink alpha:1] : [NSColor colorWithSRGBRed:r green:g blue:b alpha:1];
+        NSAttributedString *attr = [[NSAttributedString alloc] initWithString:string attributes:@{NSFontAttributeName:font, NSForegroundColorAttributeName:color}];
+        CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)attr);
+        CGFloat ascent, descent;
+        double length = CTLineGetTypographicBounds(line,&ascent,&descent,NULL);
+        uint32_t width = (uint32_t)ceil(MAX(marker ? height : 1., length+height*.36));
+        if (out && width <= 8192 && capacity >= (size_t)width*height*4) {
+            CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            CGContextRef ctx = CGBitmapContextCreate(out,width,height,8,width*4,space,kCGImageAlphaPremultipliedLast|kCGBitmapByteOrder32Big);
+            CGColorSpaceRelease(space);
+            if (!ctx) { CFRelease(line); return 0; }
+            if (marker || backing) {
+                if (marker) CGContextSetRGBFillColor(ctx,r,g,b,1);
+                else CGContextSetRGBFillColor(ctx,1-ink,1-ink,1-ink,.94);
+                CGFloat radius = marker ? height*.5 : height*.18;
+                CGPathRef path = CGPathCreateWithRoundedRect(CGRectMake(0,0,width,height), radius,radius,NULL);
+                CGContextAddPath(ctx,path);
+                CGContextFillPath(ctx);
+                CGPathRelease(path);
+            }
+            CGContextSetTextPosition(ctx,(width-length)*.5,(height-ascent+descent)*.5);
+            CTLineDraw(line,ctx);
+            CGContextRelease(ctx);
+        }
+        CFRelease(line);
+        return width;
+    }
+}

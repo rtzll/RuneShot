@@ -105,3 +105,7 @@ glyph!(
     COPY_TEXT,
     r#"<path d="M3 8V5Q3 3 5 3H8M16 3H19Q21 3 21 5V8M21 16V19Q21 21 19 21H16M8 21H5Q3 21 3 19V16M7.5 9V7.5H16.5V9M12 7.5V17M10 17H14"/>"#
 );
+glyph!(
+    NUMBER,
+    r#"<circle cx="12" cy="12" r="9"/><path d="M10 10l2-2v8m-2 0h4"/>"#
+);

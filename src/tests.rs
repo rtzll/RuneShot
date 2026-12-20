@@ -692,3 +692,21 @@ fn restore_uses_dismissal_order_and_keeps_edits() {
     s.restore_last();
     assert!(s.pending_returns().is_empty());
 }
+#[test]
+fn numbering_survives_delete_undo_and_render() {
+    let mut doc = fixture();
+    for x in [1., 25., 50.] {
+        let mut m = Mark::start(Tool::Number, 0xff0000, 20., [x, 1.]);
+        m.number(1);
+        doc.commit(m);
+    }
+    assert_eq!(doc.edits[2].label.as_ref().unwrap().text, "3");
+    let before = doc.render().unwrap();
+    assert_eq!(before[(5, 11)].0[3], 255);
+    doc.remove(1);
+    assert_eq!(doc.edits[1].label.as_ref().unwrap().text, "2");
+    doc.undo();
+    assert_eq!(before, doc.render().unwrap());
+    doc.redo();
+    assert_eq!(doc.edits[1].label.as_ref().unwrap().text, "2");
+}

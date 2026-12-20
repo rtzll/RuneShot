@@ -34,6 +34,7 @@ pub fn color(rgb: u32) -> Color {
 pub enum Tool {
     #[default]
     Arrow,
+    Number,
     Box,
     Oval,
     Pen,
@@ -45,8 +46,9 @@ pub enum Tool {
 }
 
 impl Tool {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Arrow,
+        Self::Number,
         Self::Box,
         Self::Oval,
         Self::Pen,
@@ -60,6 +62,7 @@ impl Tool {
     pub fn name(self) -> &'static str {
         match self {
             Self::Arrow => "Arrow",
+            Self::Number => "Number",
             Self::Box => "Box",
             Self::Oval => "Oval",
             Self::Pen => "Pen",
@@ -73,6 +76,7 @@ impl Tool {
 
     pub fn hint(self) -> &'static str {
         match self {
+            Self::Number => "Click to add a numbered step",
             Self::Arrow => "Drag to point at a detail",
             Self::Box => "Drag to outline a rectangle",
             Self::Oval => "Drag to circle a detail",
@@ -96,6 +100,7 @@ impl Tool {
         matches!(
             self,
             Self::Highlight
+                | Self::Number
                 | Self::Spotlight
                 | Self::Pixelate
                 | Self::Redact
@@ -107,7 +112,7 @@ impl Tool {
     pub fn uses_color(self) -> bool {
         matches!(
             self,
-            Self::Arrow | Self::Box | Self::Oval | Self::Pen | Self::Highlight
+            Self::Number | Self::Arrow | Self::Box | Self::Oval | Self::Pen | Self::Highlight
         )
     }
     pub fn uses_width(self) -> bool {
@@ -155,6 +160,7 @@ pub struct Mark {
     pub tool: Tool,
     pub rgb: u32,
     pub width: f32,
+    pub label: Option<crate::label::Label>,
     pub points: Vec<Point>,
 }
 
@@ -164,10 +170,14 @@ impl Mark {
             tool,
             rgb,
             width,
+            label: None,
             points: vec![point, point],
         }
     }
     pub fn extend(&mut self, p: Point) {
+        if self.label.is_some() {
+            return;
+        }
         if self.tool == Tool::Pen && self.points[0] != self.points[1] {
             if self.points.last() != Some(&p) {
                 self.points.push(p);
@@ -177,6 +187,16 @@ impl Mark {
         }
     }
     pub fn bounds(&self) -> Frame {
+        if let Some(l) = &self.label {
+            let (w, h) = l.size();
+            let [x, y] = self.points[0];
+            return Frame {
+                x: x as u32,
+                y: y as u32,
+                w,
+                h,
+            };
+        }
         Frame::between(self.points[0], self.points[1])
     }
 
@@ -184,6 +204,7 @@ impl Mark {
         let [ax, ay] = self.points[0];
         let [bx, by] = self.points[1];
         match self.tool {
+            Tool::Number => self.label.is_some(),
             Tool::Pen => true,
             Tool::Arrow => (bx - ax).hypot(by - ay) >= 1.,
             _ => (ax - bx).abs() >= 1. && (ay - by).abs() >= 1.,
@@ -233,7 +254,7 @@ impl Mark {
                 let (l, r, t, b) = (x as f32, (x + w) as f32, y as f32, (y + h) as f32);
                 draw(vec![[l, t], [r, t], [r, b], [l, b]], true, true);
             }
-            Tool::Crop | Tool::Pixelate | Tool::Spotlight => {}
+            Tool::Number | Tool::Crop | Tool::Pixelate | Tool::Spotlight => {}
         }
     }
 
@@ -261,6 +282,14 @@ impl Mark {
     }
 
     fn rasterize(&self, layer: &mut sk::Pixmap, frame: Frame) {
+        if let Some(label) = &self.label {
+            label.draw(
+                layer,
+                self.points[0][0] as i32 - frame.x as i32,
+                self.points[0][1] as i32 - frame.y as i32,
+            );
+            return;
+        }
         let (rgb, a) = self.ink();
         let [_, r, g, b] = rgb.to_be_bytes();
         let mut paint = sk::Paint::default();
@@ -393,6 +422,7 @@ impl Document {
     }
     fn change(&mut self, change: Change) {
         self.undo.push(change.apply(&mut self.edits));
+        crate::label::renumber(&mut self.edits);
         self.redo.clear();
     }
     pub fn commit(&mut self, mark: Mark) {
@@ -420,11 +450,13 @@ impl Document {
     pub fn undo(&mut self) {
         if let Some(change) = self.undo.pop() {
             self.redo.push(change.apply(&mut self.edits));
+            crate::label::renumber(&mut self.edits);
         }
     }
     pub fn redo(&mut self) {
         if let Some(change) = self.redo.pop() {
             self.undo.push(change.apply(&mut self.edits));
+            crate::label::renumber(&mut self.edits);
         }
     }
 
