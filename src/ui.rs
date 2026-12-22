@@ -21,7 +21,7 @@ const FOOTER: f32 = 32.;
 const PAD: f32 = 14.;
 
 fn type_(value: impl Into<String>, size: f32, weight: f32, rgb: u32) -> El {
-    text(value)
+    text(value.into())
         .font(TextStyle::new(size, weight))
         .color(color(rgb))
 }
@@ -103,14 +103,14 @@ fn top(s: &State, inset: f32, w: f32) -> El {
         return bar
             .child(
                 action("open", &FOLDER, "Open image", "Open a PNG or JPEG  ⌘O")
-                    .on_press_tx(State::open),
+                    .on_press(State::open),
             )
             .child(
                 button("paste", "Paste image")
                     .size(30., 30.)
                     .help("Paste image  ⌘V")
                     .child(symbol(&PASTE))
-                    .on_press_tx(State::paste),
+                    .on_press(State::paste),
             );
     }
 
@@ -146,7 +146,7 @@ fn top(s: &State, inset: f32, w: f32) -> El {
             .size(27., 29.)
             .help("Open image  ⌘O")
             .child(symbol(&FOLDER))
-            .on_press_tx(State::open),
+            .on_press(State::open),
     )
     .child(spacer())
     .child(tools(s, w - inset))
@@ -157,7 +157,7 @@ fn top(s: &State, inset: f32, w: f32) -> El {
             .help("Copy text  ⇧⌘C · Select words  L · Copy Markdown  ⇧⌘M")
             .child(export_icon(&COPY_TEXT, confirmed == Some(Job::Text), 17.))
             .opacity(if s.busy == Some(Job::Text) { 0.62 } else { 1. })
-            .on_press_tx(|s: &mut State, tx| {
+            .on_press(|s: &mut State, tx: &mut Tx| {
                 if tx.mods().alt {
                     s.read_words()
                 } else {
@@ -171,7 +171,7 @@ fn top(s: &State, inset: f32, w: f32) -> El {
             .help("Save as PNG  ⌘S")
             .child(export_icon(&SAVE, saved, 17.))
             .opacity(if s.busy == Some(Job::Save) { 0.62 } else { 1. })
-            .on_press_tx(State::save),
+            .on_press(State::save),
     )
     .child(copy)
 }
@@ -627,7 +627,7 @@ fn editor_menu(s: &mut State, press: rune::PointerPress, tx: &mut Tx) {
         .item(item("text", "Copy All Text", "mod+shift+c"))
         .item(item("markdown", "Copy as Markdown", "mod+shift+m"));
     let generation = s.edit_generation;
-    tx.popup_menu(menu, press, move |s: &mut State, picked, tx| {
+    tx.popup_menu(menu, press, move |s: &mut State, picked, tx: &mut Tx| {
         if !s.accepts_overlay(generation) {
             return;
         }
@@ -676,7 +676,7 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
                 s.selection.hover = None;
             }
         })
-        .on_drag(move |s: &mut State, d, tx| {
+        .on_drag(move |s: &mut State, d, tx: &mut Tx| {
             if let Some(c) = &mut s.compare {
                 c.scrub(d.x, d.w);
                 return;
@@ -720,7 +720,7 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
         .h(h)
         .fill(color(DARK))
         .clip_rounded(0.)
-        .on_magnify(move |s: &mut State, e, tx| {
+        .on_magnify(move |s: &mut State, e, tx: &mut Tx| {
             if s.pending.is_some() {
                 return false;
             }

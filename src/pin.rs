@@ -172,22 +172,16 @@ impl State {
             h,
         };
         let panel = app.clone().overlay(move || {
-            let spec = OverlaySpec {
-                name: "Pinned screenshot",
-                size: (w, h),
-                edge: ScreenEdge::Top,
-                margin: 0.,
-                align: Align::Start,
-                inset: 0.,
-                interactive: true,
-                view,
-            }
-            .options(OverlayOptions {
-                placement: Some(rect.placement()),
-                exclude_from_capture: true,
-                input: rune::OverlayInput::All,
-                ..Default::default()
-            });
+            let spec = OverlaySpec::new("Pinned screenshot", (w, h), view)
+                .edge(ScreenEdge::Top)
+                .align(Align::Start)
+                .interactive(true)
+                .options(OverlayOptions {
+                    placement: Some(rect.placement()),
+                    exclude_from_capture: true,
+                    input: rune::OverlayInput::All,
+                    ..Default::default()
+                });
             (
                 spec,
                 Pin {

@@ -457,16 +457,14 @@ pub fn pick(
         let image = frozen.get(i).cloned();
         let result = tx.clone();
         let panel = app.overlay(move || {
-            let spec = OverlaySpec {
-                name: "Select area",
-                size: (screen.size.0 as f32, screen.size.1 as f32),
-                edge: ScreenEdge::Top,
-                margin: 0.,
-                align: Align::Start,
-                inset: 0.,
-                interactive: true,
+            let spec = OverlaySpec::new(
+                "Select area",
+                (screen.size.0 as f32, screen.size.1 as f32),
                 view,
-            }
+            )
+            .edge(ScreenEdge::Top)
+            .align(Align::Start)
+            .interactive(true)
             .options(OverlayOptions {
                 placement: Some(OverlayPlacement::FullScreen),
                 display: DisplayTarget::Native(screen.id),

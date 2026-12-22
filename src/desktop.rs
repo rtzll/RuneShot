@@ -246,7 +246,7 @@ impl Preview {
             }
             return;
         }
-        self.app.update(move |s, tx| {
+        self.app.update(move |s, tx: &mut Tx| {
             s.preview_dropped(id, files, tx);
             for member in members {
                 if member != id {
@@ -471,7 +471,7 @@ fn action_button(
         .gap(5.)
         .hover(ink.alpha(0.13))
         .press(ink.alpha(0.18))
-        .on_press_tx(move |s: &mut Preview, tx| s.dispatch(id, action, tx))
+        .on_press(move |s: &mut Preview, tx: &mut Tx| s.dispatch(id, action, tx))
         .child(icon(glyph, if compact { 16. } else { 14. }).color(ink));
     let button = if action == Action::Save {
         button.help(format!("Save to {save_folder}"))
@@ -537,7 +537,7 @@ fn combine_controls(s: &Preview, w: f32, h: f32, ink: Color) -> El {
                     layout.background()
                 ))
                 .size(if compact { 32. } else { 72. }, 28.)
-                .on_press_tx(|p: &mut Preview, tx| p.layout.cycle(tx.mods()))
+                .on_press(|p: &mut Preview, tx: &mut Tx| p.layout.cycle(tx.mods()))
                 .child(text(label).font(TextStyle::new(12., 550.)).color(ink)),
         )
         .child(
@@ -620,7 +620,7 @@ fn stack_view(s: &Preview, cx: &mut Cx<Preview>, width: f32, height: f32) -> El 
             .absolute(x, y)
             .size(w, h)
             .transition(Transition::identity())
-            .on_hover_change(move |p: &mut Preview, inside, tx| p.hover(id, inside, tx))
+            .on_hover_change(move |p: &mut Preview, inside, tx: &mut Tx| p.hover(id, inside, tx))
             .child(
                 el().key("edit")
                     .role("button")
@@ -630,9 +630,9 @@ fn stack_view(s: &Preview, cx: &mut Cx<Preview>, width: f32, height: f32) -> El 
                     .hit()
                     .cursor(Cursor::Pointer)
                     .drag_out(move |p: &Preview| p.drag_item(id, (w, h)))
-                    .on_drag_start(move |p: &mut Preview, tx| p.start_drag(id, tx))
-                    .on_drag_end(move |p: &mut Preview, outcome, tx| p.end_drag(id, outcome, tx))
-                    .on_press_tx(move |s: &mut Preview, tx| {
+                    .on_drag_start(move |p: &mut Preview, tx: &mut Tx| p.start_drag(id, tx))
+                    .on_drag_end(move |p: &mut Preview, outcome, tx: &mut Tx| p.end_drag(id, outcome, tx))
+                    .on_press(move |s: &mut Preview, tx: &mut Tx| {
                         if tx.mods().cmd {
                             s.toggle(id, tx)
                         } else {
@@ -661,7 +661,9 @@ fn stack_view(s: &Preview, cx: &mut Cx<Preview>, width: f32, height: f32) -> El 
                         .hover(ink.alpha(0.14))
                         .press(ink.alpha(0.21))
                         .child(icon(&icons::COPY_TEXT, 16.).color(ink))
-                        .on_press_tx(move |p: &mut Preview, tx| p.dispatch(id, Action::Text, tx)),
+                        .on_press(move |p: &mut Preview, tx: &mut Tx| {
+                            p.dispatch(id, Action::Text, tx)
+                        }),
                 );
         }
         if card.phase == Phase::Busy(READING) {
@@ -680,12 +682,9 @@ fn stack_view(s: &Preview, cx: &mut Cx<Preview>, width: f32, height: f32) -> El 
             el().key(format!("tools-{}", t.anchor))
                 .absolute(0., 0.)
                 .size(0., 0.)
-                .child(
-                    el().key("edit")
-                        .on_drag_end(move |p: &mut Preview, outcome, tx| {
-                            p.end_drag(id, outcome, tx)
-                        }),
-                ),
+                .child(el().key("edit").on_drag_end(
+                    move |p: &mut Preview, outcome, tx: &mut Tx| p.end_drag(id, outcome, tx),
+                )),
         );
     }
     group
@@ -699,7 +698,7 @@ fn close_button(id: u64, slot: Slot, ink: Color) -> El {
         .press(ink.alpha(0.21))
         .transition(Transition::opacity())
         .transition_motion(REVEAL, CLOSE)
-        .on_hover_change(move |p: &mut Preview, inside, tx| {
+        .on_hover_change(move |p: &mut Preview, inside, tx: &mut Tx| {
             if !inside
                 && p.repeat
                     .is_some_and(|(_, target)| target.index == slot.index)
@@ -707,7 +706,7 @@ fn close_button(id: u64, slot: Slot, ink: Color) -> El {
                 p.release_slot(tx);
             }
         })
-        .on_press_tx(move |p: &mut Preview, tx| p.close(id, slot, tx))
+        .on_press(move |p: &mut Preview, tx: &mut Tx| p.close(id, slot, tx))
         .child(icon(&icons::CLOSE, 15.).icon_stroke_scale(1.15).color(ink))
 }
 
@@ -795,16 +794,12 @@ fn card_view(
 }
 
 fn spec() -> OverlaySpec<Preview> {
-    OverlaySpec {
-        name: "Quick preview",
-        size: BOUNDS,
-        edge: ScreenEdge::Bottom,
-        margin: 4.,
-        align: Align::Start,
-        inset: 4.,
-        interactive: true,
-        view: preview,
-    }
+    OverlaySpec::new("Quick preview", BOUNDS, preview)
+        .edge(ScreenEdge::Bottom)
+        .margin(4.)
+        .align(Align::Start)
+        .inset(4.)
+        .interactive(true)
 }
 
 pub fn overlay(app: &mut App<State>) -> OverlayHandle<Preview> {
@@ -910,7 +905,7 @@ mod tests {
                 .collect()
         };
         let full = crate::HISTORY as u64;
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             p.sync(pictures(full), tx);
             for id in [1, 2] {
                 p.attach_png(id, vec![id as u8]);
@@ -919,7 +914,7 @@ mod tests {
         });
         rt.frame(0.);
         let item = rt.state.drag_item(1, (120., 80.)).unwrap();
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             p.start_drag(1, tx);
             p.sync(pictures(full + 1), tx);
         });
@@ -930,7 +925,7 @@ mod tests {
                 .any(|e| e.key.as_deref() == Some("tools-1") && !e.exiting)
         );
         assert!(item.paths().iter().all(|p| p.exists()));
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             p.end_drag(2, DragOutcome::Cancelled, tx);
             assert!(p.transfer.is_some());
             p.end_drag(1, DragOutcome::Cancelled, tx);
@@ -955,7 +950,7 @@ mod tests {
     }
 
     fn expire(rt: &mut Runtime<Preview>) {
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             assert!(p.cards[0].deadline.is_some());
             p.cards[0].deadline = Some(Instant::now());
             assert!(p.poll(0., tx));
@@ -983,7 +978,7 @@ mod tests {
         crate::tests::click(&mut rt, "Save");
         assert_eq!(rt.state.cards[0].phase, Phase::Pending("Saving…"));
         assert!(rt.find("progress").is_none());
-        rt.update(|p, tx| p.confirm(1, "Saved", tx));
+        rt.update(|p, tx: &mut Tx| p.confirm(1, "Saved", tx));
         rt.frame(0.02);
         assert!(rt.find("notice").is_some());
         expire(&mut rt);
@@ -1010,7 +1005,7 @@ mod tests {
         rt.frame(0.1);
         rt.pointer_leave();
         rt.frame(0.1);
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             assert_eq!(p.cards[0].phase, Phase::Idle);
             assert!(p.cards[0].deadline.is_none());
             p.resume(tx);
@@ -1023,7 +1018,7 @@ mod tests {
     #[test]
     fn hovering_pauses_expiry_and_leaving_restores_the_clear_thumbnail() {
         let mut rt = Runtime::new(sample(), preview, BOUNDS, Env::default());
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             p.set_auto_dismiss(true, tx);
         });
         rt.frame(0.);
@@ -1044,7 +1039,7 @@ mod tests {
     #[test]
     fn auto_dismiss_toggles_idle_cards_without_interrupting_a_copy_or_hover() {
         let mut rt = Runtime::new(sample(), preview, BOUNDS, Env::default());
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             p.sync((1..=3).map(|id| (id, solid(120, 80, 190))).collect(), tx);
             p.dispatch(2, Action::Copy, tx);
             let progress = p.cards[1].deadline;
@@ -1063,7 +1058,7 @@ mod tests {
     #[test]
     fn capturing_again_preserves_each_existing_timer() {
         let mut rt = Runtime::new(sample(), preview, BOUNDS, Env::default());
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             p.set_auto_dismiss(true, tx);
             let earlier = Instant::now() + Duration::from_secs(2);
             p.cards[0].deadline = Some(earlier);
@@ -1106,7 +1101,7 @@ mod tests {
     fn slow_exports_show_progress_and_ignore_duplicate_clicks() {
         let mut rt = Runtime::new(sample(), preview, BOUNDS, Env::default());
         rt.frame(0.);
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             p.dispatch(1, Action::Copy, tx);
             p.dispatch(1, Action::Save, tx);
             p.dispatch(1, Action::Edit, tx);
@@ -1118,7 +1113,7 @@ mod tests {
         });
         rt.frame(0.02);
         assert!(rt.find("progress").is_some());
-        rt.update(|p, tx| p.confirm(1, "Copied", tx));
+        rt.update(|p, tx: &mut Tx| p.confirm(1, "Copied", tx));
         rt.frame(0.02);
         assert_eq!(rt.state.cards[0].phase, Phase::Confirm("Copied"));
         assert!(rt.find("notice").is_some());
@@ -1181,7 +1176,7 @@ mod tests {
         rt.pointer_move(x, y);
         rt.frame(0.2);
         crate::tests::click(&mut rt, "Copy");
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             assert_eq!(p.card(2).unwrap().phase, Phase::Pending("Copying…"));
             p.confirm(6, "Copied", tx);
             assert_eq!(p.card(6).unwrap().phase, Phase::Idle);
@@ -1290,7 +1285,7 @@ mod tests {
         let here = rest_on_close(&mut rt, "preview-3");
         press_here(&mut rt, here);
         press_here(&mut rt, here);
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             let cards = [1, 2, 4, 5, 6]
                 .into_iter()
                 .map(|id| (id, solid(80, 40, 120)))
@@ -1343,7 +1338,7 @@ mod tests {
     #[test]
     fn cancelled_batch_preserves_selection_and_releases_files() {
         let mut rt = Runtime::new(sample(), preview, BOUNDS, Env::default());
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             p.sync(
                 vec![
                     (1, solid(10, 10, 1)),
@@ -1394,7 +1389,7 @@ mod tests {
         let mut rt = Runtime::new(sample(), preview, BOUNDS, Env::default());
         let png = crate::tests::PNG;
         let doc = crate::document::Document::decode(png, "Test").unwrap();
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             p.set_auto_dismiss(true, tx);
             p.sync(vec![(2, doc.source.clone())], tx);
             p.attach_png(2, png.to_vec());
@@ -1437,7 +1432,7 @@ mod tests {
         rt.frame(0.2);
         crate::tests::click(&mut rt, "copy-text");
         assert_eq!(rt.state.cards[0].phase, Phase::Pending(READING));
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             p.no_text(1, tx);
             assert_eq!(p.cards[0].phase, Phase::NoText);
             p.cards[0].deadline = Some(Instant::now());
@@ -1450,7 +1445,7 @@ mod tests {
     #[test]
     fn changing_stack_keeps_progress_and_ignores_stale_completions() {
         let mut rt = Runtime::new(sample(), preview, BOUNDS, Env::default());
-        rt.update(|p, tx| {
+        rt.update(|p, tx: &mut Tx| {
             p.dispatch(1, Action::Save, tx);
             let image = p.cards[0].image.clone();
             p.sync(vec![(2, solid(48, 48, 0)), (1, image)], tx);
@@ -1479,7 +1474,7 @@ mod tests {
         {
             rt.pointer_move(0., 0.);
             rt.frame(0.2);
-            rt.update(|p, tx| p.sync(vec![(i as u64 + 2, solid(w, h, 248))], tx));
+            rt.update(|p, tx: &mut Tx| p.sync(vec![(i as u64 + 2, solid(w, h, 248))], tx));
             rt.frame(0.2);
             let (x, y) = rt.find("thumbnail").unwrap();
             rt.pointer_move(x, y);
@@ -1590,7 +1585,7 @@ mod tests {
     fn render_stack_motion() {
         let mut spec = stack_scene();
         // Simulate a successful write without saving anything to the user's folder.
-        spec.poll = Some(|p, time, tx| {
+        spec.poll = Some(|p, time, tx: &mut Tx| {
             let Some(card) = p.cards.first() else {
                 return false;
             };
@@ -1666,7 +1661,7 @@ mod tests {
                 .child(stack_view(s, cx, 282., 222.).absolute(19., -34.))
         });
         // Only the overlay runs here. Simulate the app's clipboard completion callback.
-        spec.poll = Some(|p, _, tx| {
+        spec.poll = Some(|p, _, tx: &mut Tx| {
             if matches!(p.cards[0].phase, Phase::Pending(_)) {
                 p.confirm(1, "Copied", tx);
                 return true;

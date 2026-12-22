@@ -11,25 +11,13 @@ publish = false
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
-moxcms = "0.8"
-tiny-skia = "0.11"
+moxcms = "0.9"
+tiny-skia = "0.12"
 tempfile = "3"
-rune = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237", features = ["native-file-dialog"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "be20cf71678a4cc1f1707ab4b9d2d27d3c920249", features = ["native-file-dialog"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSUserDefaults", "NSURL"] }
-
-# Cargo only applies patches from the root workspace.
-[patch.crates-io]
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
-accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
-winit = { git = "https://github.com/anomalyco/rune", rev = "8a40d595204b5cdf53dff8306b263856ecee5237" }
 
 [lib]
 name = "runeshot_macos"
@@ -39,5 +27,5 @@ path = "macos/lib.rs"
 cc = "1"
 
 [dev-dependencies]
-tear-host = { git = "https://github.com/anomalyco/tear", rev = "e8c9fd336f85c892714818a180f191b2e4f6d444" }
-tear-pbt = { git = "https://github.com/anomalyco/tear", rev = "e8c9fd336f85c892714818a180f191b2e4f6d444" }
+tear-host = { git = "https://github.com/anomalyco/tear", rev = "130c9586b2a34d8070b599afb9b180dac6d25307" }
+tear-pbt = { git = "https://github.com/anomalyco/tear", rev = "130c9586b2a34d8070b599afb9b180dac6d25307" }

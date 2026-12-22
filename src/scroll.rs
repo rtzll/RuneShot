@@ -194,21 +194,16 @@ impl State {
         let (stop, rx) = mpsc::channel();
         let control = stop.clone();
         let panel = app.overlay(move || {
-            let spec = OverlaySpec {
-                name: "Scrolling capture",
-                size: (360., 38.),
-                edge: ScreenEdge::Top,
-                margin: 44.,
-                align: Align::Center,
-                inset: 0.,
-                interactive: true,
-                view: bar,
-            }
-            .options(OverlayOptions {
-                exclude_from_capture: true,
-                display: DisplayTarget::UnderPointer,
-                ..Default::default()
-            });
+            let spec = OverlaySpec::new("Scrolling capture", (360., 38.), bar)
+                .edge(ScreenEdge::Top)
+                .margin(44.)
+                .align(Align::Center)
+                .interactive(true)
+                .options(OverlayOptions {
+                    exclude_from_capture: true,
+                    display: DisplayTarget::UnderPointer,
+                    ..Default::default()
+                });
             (
                 spec,
                 Bar {

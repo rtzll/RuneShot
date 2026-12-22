@@ -20,24 +20,18 @@ pub struct QuickLook {
 
 impl QuickLook {
     pub fn attach(app: &mut App<State>) -> OverlayHandle<Image> {
-        let spec = OverlaySpec {
-            name: "Quick Look",
-            size: (800., 600.),
-            edge: ScreenEdge::Top,
-            margin: 0.,
-            align: Align::Center,
-            inset: 0.,
-            interactive: false,
-            view,
-        }
-        .options(OverlayOptions {
-            placement: Some(OverlayPlacement::FullScreen),
-            input: OverlayInput::None,
-            display: DisplayTarget::UnderPointer,
-            exclude_from_capture: true,
-            ..Default::default()
-        })
-        .release_gpu_when_hidden();
+        let spec = OverlaySpec::new("Quick Look", (800., 600.), view)
+            .edge(ScreenEdge::Top)
+            .align(Align::Center)
+            .interactive(false)
+            .options(OverlayOptions {
+                placement: Some(OverlayPlacement::FullScreen),
+                input: OverlayInput::None,
+                display: DisplayTarget::UnderPointer,
+                exclude_from_capture: true,
+                ..Default::default()
+            })
+            .release_gpu_when_hidden();
         app.overlay(spec, None)
     }
 

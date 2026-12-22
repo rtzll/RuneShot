@@ -205,7 +205,7 @@ impl Settings {
             directory: self.prefs.save_folder(),
             ..Default::default()
         };
-        tx.open_folder(options, |s: &mut Self, answer, tx| match answer {
+        tx.open_folder(options, |s: &mut Self, answer, tx: &mut Tx| match answer {
             Ok(Some(folder)) => {
                 s.prefs.folder = Some(folder);
                 s.apply(tx);
@@ -227,12 +227,12 @@ pub fn attach(app: &mut App<State>, prefs: Preferences) -> AppHandle<Settings> {
             prefs,
             ..Settings::default()
         })
-        .options(WindowOptions {
-            visible: false,
-            resizable: false,
-            min_size: Some(SIZE),
-            ..Default::default()
-        })
+        .options(
+            WindowOptions::default()
+                .visible(false)
+                .resizable(false)
+                .min_size(SIZE),
+        )
         .titlebar(Titlebar::new(TITLE))
         .color_scheme(ColorScheme::Dark)
         .map_app(|app| {
@@ -241,7 +241,7 @@ pub fn attach(app: &mut App<State>, prefs: Preferences) -> AppHandle<Settings> {
                     s.refresh_login();
                 }
             })
-            .on_key_capture(|_, event, tx| {
+            .on_key_capture(|_, event, tx: &mut Tx| {
                 match event.key {
                     Key::Escape | Key::Command('w') => tx.close_window(),
                     Key::Command('q') => tx.quit(),
@@ -254,13 +254,13 @@ pub fn attach(app: &mut App<State>, prefs: Preferences) -> AppHandle<Settings> {
 }
 
 fn label(value: impl Into<String>) -> El {
-    text(value)
+    text(value.into())
         .font(TextStyle::new(13., 520.))
         .color(color(0xf6f6f8))
 }
 
 fn note(value: impl Into<String>) -> El {
-    text(value)
+    text(value.into())
         .font(TextStyle::new(12., 420.))
         .color(color(ui::MUTED))
 }
@@ -299,7 +299,7 @@ fn picker(selection: Corner) -> El {
                 .absolute(x, y)
                 .size(50., 29.)
                 .radius(6.)
-                .on_press_tx(move |s: &mut Settings, tx| {
+                .on_press(move |s: &mut Settings, tx: &mut Tx| {
                     s.prefs.corner = corner;
                     s.apply(tx);
                 })
@@ -354,7 +354,7 @@ fn login_row(s: &Settings) -> El {
         _ => (
             "Start RuneShot in the menu bar.",
             toggle("login", "Launch at login", s.login == LoginItem::On)
-                .on_press_tx(Settings::set_login),
+                .on_press(Settings::set_login),
         ),
     };
     row()
@@ -402,11 +402,11 @@ fn history_row(days: u8) -> El {
                 .fill(Color::WHITE.alpha(0.08))
                 .help("Keep flattened PNGs on this Mac until they expire.")
                 .child(label(title))
-                .on_press_tx(move |_: &mut Settings, tx| {
+                .on_press(move |_: &mut Settings, tx: &mut Tx| {
                     tx.popup_menu(
                         rune::PopupMenu::picker(CHOICES, &current),
                         "history-days",
-                        |s: &mut Settings, picked, tx| {
+                        |s: &mut Settings, picked, tx: &mut Tx| {
                             if let Some(days) = picked.and_then(|id| id.parse().ok()) {
                                 s.prefs.days = days;
                                 s.apply(tx);
@@ -431,8 +431,8 @@ fn view(s: &Settings, _: &mut Cx<Settings>) -> El {
         .child(section("Preview position", prefs.corner.name()))
         .child(spacer())
         .child(picker(prefs.corner));
-    let switch = toggle("auto-dismiss", "Auto-dismiss previews", prefs.auto_dismiss).on_press_tx(
-        |s: &mut Settings, tx| {
+    let switch = toggle("auto-dismiss", "Auto-dismiss previews", prefs.auto_dismiss).on_press(
+        |s: &mut Settings, tx: &mut Tx| {
             s.prefs.auto_dismiss = !s.prefs.auto_dismiss;
             s.apply(tx);
         },
@@ -460,7 +460,7 @@ fn view(s: &Settings, _: &mut Cx<Settings>) -> El {
                 .help("Use ~/Pictures/RuneShot")
                 .size(30., 28.)
                 .child(icon(&icons::UNDO, 14.).color(color(ui::MUTED)))
-                .on_press_tx(|s: &mut Settings, tx| {
+                .on_press(|s: &mut Settings, tx: &mut Tx| {
                     s.prefs.folder = None;
                     s.apply(tx);
                 }),
@@ -471,7 +471,7 @@ fn view(s: &Settings, _: &mut Cx<Settings>) -> El {
         .fill(color(0x42424b))
         .border(0.5, Color::WHITE.alpha(0.10))
         .child(label("Change…"))
-        .on_press_tx(Settings::choose_folder);
+        .on_press(Settings::choose_folder);
     let path = if let Some(error) = &s.error {
         note(error).color(color(ui::ACCENT)).help(error.clone())
     } else {

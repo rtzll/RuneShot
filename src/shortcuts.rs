@@ -3,8 +3,8 @@
 use crate::{Mode, Settings, State, document::color, ui};
 use objc2_foundation::{NSString, NSUserDefaults};
 use rune::{
-    AppHandle, Color, El, PhysicalInput, PhysicalKeyCode, Shortcut, ShortcutId, col, row, spacer,
-    text,
+    AppHandle, Color, El, PhysicalInput, PhysicalKeyCode, Shortcut, ShortcutId, Tx, col, row,
+    spacer, text,
 };
 pub struct Command {
     pub id: &'static str,
@@ -250,7 +250,7 @@ pub fn view(s: &Settings) -> El {
                                 Color::WHITE
                             }),
                         )
-                        .on_press_tx(move |s: &mut Settings, tx| {
+                        .on_press(move |s: &mut Settings, tx: &mut Tx| {
                             s.shortcut_error = None;
                             s.recording = Some(i);
                             tx.focus(c.id, true)
