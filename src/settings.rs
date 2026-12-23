@@ -6,8 +6,8 @@ use crate::{State, document::color, icons, ui};
 use objc2_foundation::{NSURL, NSUserDefaults, ns_string};
 use rune::{
     Align, App, AppHandle, AppSpec, Color, ColorScheme, Curve, Cx, Easing, El, FileDialogOptions,
-    Key, OverlayPlacement, ScreenEdge, TextStyle, Titlebar, Tx, WindowOptions, WindowSpec, col, el,
-    icon, row, spacer, text,
+    IntoTextStr, Key, OverlayPlacement, ScreenEdge, TextStyle, Titlebar, Tx, WindowOptions,
+    WindowSpec, col, el, icon, row, spacer, text,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -205,7 +205,7 @@ impl Settings {
             directory: self.prefs.save_folder(),
             ..Default::default()
         };
-        tx.open_folder(options, |s: &mut Self, answer, tx: &mut Tx| match answer {
+        tx.open_folder(options, |s: &mut Self, answer, tx| match answer {
             Ok(Some(folder)) => {
                 s.prefs.folder = Some(folder);
                 s.apply(tx);
@@ -241,7 +241,7 @@ pub fn attach(app: &mut App<State>, prefs: Preferences) -> AppHandle<Settings> {
                     s.refresh_login();
                 }
             })
-            .on_key_capture(|_, event, tx: &mut Tx| {
+            .on_key_capture(|_, event, tx| {
                 match event.key {
                     Key::Escape | Key::Command('w') => tx.close_window(),
                     Key::Command('q') => tx.quit(),
@@ -253,14 +253,14 @@ pub fn attach(app: &mut App<State>, prefs: Preferences) -> AppHandle<Settings> {
     app.window(window).0
 }
 
-fn label(value: impl Into<String>) -> El {
-    text(value.into())
+fn label(value: impl IntoTextStr) -> El {
+    text(value)
         .font(TextStyle::new(13., 520.))
         .color(color(0xf6f6f8))
 }
 
-fn note(value: impl Into<String>) -> El {
-    text(value.into())
+fn note(value: impl IntoTextStr) -> El {
+    text(value)
         .font(TextStyle::new(12., 420.))
         .color(color(ui::MUTED))
 }
@@ -406,7 +406,7 @@ fn history_row(days: u8) -> El {
                     tx.popup_menu(
                         rune::PopupMenu::picker(CHOICES, &current),
                         "history-days",
-                        |s: &mut Settings, picked, tx: &mut Tx| {
+                        |s: &mut Settings, picked, tx| {
                             if let Some(days) = picked.and_then(|id| id.parse().ok()) {
                                 s.prefs.days = days;
                                 s.apply(tx);

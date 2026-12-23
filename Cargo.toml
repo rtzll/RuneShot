@@ -14,7 +14,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 moxcms = "0.9"
 tiny-skia = "0.12"
 tempfile = "3"
-rune = { git = "https://github.com/anomalyco/rune", rev = "be20cf71678a4cc1f1707ab4b9d2d27d3c920249", features = ["native-file-dialog"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "14a50e516de01e6f0f5dc48a7d6e145e65578919", features = ["native-file-dialog"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSUserDefaults", "NSURL"] }

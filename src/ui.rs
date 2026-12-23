@@ -1,6 +1,6 @@
 use rune::{
-    Color, Cursor, Curve, Cx, Drag, Easing, El, Icon, Phase, Shape, SurfaceFit, TextStyle, Tx,
-    canvas, col, el, icon, row, spacer, text,
+    Color, Cursor, Curve, Cx, Drag, Easing, El, Icon, IntoTextStr, Phase, Shape, SurfaceFit,
+    TextStyle, Tx, canvas, col, el, icon, row, spacer, text,
 };
 
 use crate::{
@@ -20,8 +20,8 @@ pub const TITLE: f32 = 46.;
 const FOOTER: f32 = 32.;
 const PAD: f32 = 14.;
 
-fn type_(value: impl Into<String>, size: f32, weight: f32, rgb: u32) -> El {
-    text(value.into())
+fn type_(value: impl IntoTextStr, size: f32, weight: f32, rgb: u32) -> El {
+    text(value)
         .font(TextStyle::new(size, weight))
         .color(color(rgb))
 }
@@ -627,7 +627,7 @@ fn editor_menu(s: &mut State, press: rune::PointerPress, tx: &mut Tx) {
         .item(item("text", "Copy All Text", "mod+shift+c"))
         .item(item("markdown", "Copy as Markdown", "mod+shift+m"));
     let generation = s.edit_generation;
-    tx.popup_menu(menu, press, move |s: &mut State, picked, tx: &mut Tx| {
+    tx.popup_menu(menu, press, move |s: &mut State, picked, tx| {
         if !s.accepts_overlay(generation) {
             return;
         }
@@ -676,7 +676,7 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
                 s.selection.hover = None;
             }
         })
-        .on_drag(move |s: &mut State, d, tx: &mut Tx| {
+        .on_drag(move |s: &mut State, d, tx| {
             if let Some(c) = &mut s.compare {
                 c.scrub(d.x, d.w);
                 return;
@@ -720,7 +720,7 @@ fn paper(s: &State, w: f32, h: f32, density: f32) -> El {
         .h(h)
         .fill(color(DARK))
         .clip_rounded(0.)
-        .on_magnify(move |s: &mut State, e, tx: &mut Tx| {
+        .on_magnify(move |s: &mut State, e, tx| {
             if s.pending.is_some() {
                 return false;
             }
