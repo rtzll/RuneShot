@@ -14,7 +14,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 moxcms = "0.9"
 tiny-skia = "0.12"
 tempfile = "3"
-rune = { git = "https://github.com/anomalyco/rune", rev = "14a50e516de01e6f0f5dc48a7d6e145e65578919", features = ["native-file-dialog"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "080b6271e3f0d3e15b2d7c0a718265217a6a8084", features = ["native-file-dialog"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSUserDefaults", "NSURL"] }
@@ -27,5 +27,12 @@ path = "macos/lib.rs"
 cc = "1"
 
 [dev-dependencies]
-tear-host = { git = "https://github.com/anomalyco/tear", rev = "130c9586b2a34d8070b599afb9b180dac6d25307" }
-tear-pbt = { git = "https://github.com/anomalyco/tear", rev = "130c9586b2a34d8070b599afb9b180dac6d25307" }
+tear-host = { git = "https://github.com/anomalyco/tear", rev = "25366e84aa78785a3c91a1d0e50982bbd2aaae0e" }
+tear-pbt = { git = "https://github.com/anomalyco/tear", rev = "25366e84aa78785a3c91a1d0e50982bbd2aaae0e" }
+
+# Keep debug and test unwind tables below the macOS linker's 16 MiB limit.
+[profile.dev.package.rune-host]
+opt-level = 2
+
+[profile.dev.package.rune-runtime]
+opt-level = 2

@@ -500,16 +500,25 @@ pub fn pick(
     #[cfg(debug_assertions)]
     if std::env::args().any(|arg| arg == "--check-picker") {
         use rune::{PointerButton, PointerInput};
-        std::thread::sleep(Duration::from_millis(650));
         let p = &panels[0];
+        // Rune drops injected events before the overlay is visible. Synchronize
+        // with real frames so the probe also works during a cold GPU start.
+        let presented = || {
+            let (done, ready) = mpsc::channel();
+            p.after_presented(move |_, outcome, _| {
+                let _ = done.send(outcome.is_presented());
+            });
+            assert_eq!(ready.recv_timeout(Duration::from_secs(3)), Ok(true));
+        };
+        presented();
         p.send_pointer(PointerInput::move_to(140., 200.));
         p.send_pointer(PointerInput::down(140., 200., PointerButton::Primary));
-        std::thread::sleep(Duration::from_millis(80));
+        presented();
         p.send_pointer(PointerInput::move_to(380., 360.));
-        std::thread::sleep(Duration::from_millis(100));
+        presented();
         p.send_pointer(PointerInput::up(380., 360., PointerButton::Primary));
         if precision {
-            std::thread::sleep(Duration::from_millis(180));
+            presented();
             // Hit the floating Capture button, not the selection surface.
             p.send_pointer(PointerInput::move_to(278., 394.));
             p.send_pointer(PointerInput::down(278., 394., PointerButton::Primary));
